@@ -1,0 +1,9 @@
+# Render reads this file to set up the game and its match server as one web service.
+services:
+  - type: web
+    name: anime-chess
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
