@@ -10,15 +10,16 @@
     "test": "vitest run",
     "server": "node --watch server/index.ts",
     "start": "node server/index.ts",
+    "loadtest": "node scripts/loadtest.mjs",
     "build:preview": "node scripts/preview.mjs"
   },
   "dependencies": {
-    "@fontsource/dela-gothic-one": "^6.0.0",
+    "@fontsource/mochiy-pop-one": "^6.0.0",
     "@fontsource/zen-maru-gothic": "^6.0.0",
-    "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "chess.js": "^1.4.0",
     "gsap": "^3.15.1",
+    "ioredis": "^6.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",

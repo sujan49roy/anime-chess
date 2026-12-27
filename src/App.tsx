@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react'
 import { World } from './scene/World'
 import { useStore } from './store'
-import { Flash } from './ui/Flash'
+import { StoryHost } from './story/StoryHost'
 import { Hud } from './ui/Hud'
 import { Landing } from './ui/Landing'
+import { Passage } from './ui/Passage'
 
 export function App() {
   const phase = useStore((s) => s.phase)
@@ -13,7 +14,8 @@ export function App() {
     <>
       <World onReady={onReady} />
       {phase === 'landing' ? <Landing /> : <Hud />}
-      <Flash ready={ready} />
+      <Passage ready={ready} />
+      <StoryHost />
     </>
   )
 }

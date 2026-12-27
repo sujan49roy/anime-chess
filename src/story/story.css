@@ -1,0 +1,63 @@
+/* The story player. It lies over the whole page and uses the game's own colours and letters. */
+.story { position: fixed; inset: 0; z-index: 20; overflow: hidden; outline: 0; background: #0c0820; color: #fffaf2; }
+.story canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.story-veil { position: absolute; inset: 0; background: #0c0820; pointer-events: none; transition: opacity .7s ease-in-out; }
+.story h2 { font: 400 clamp(24px, 3.4vw, 42px)/1.15 var(--display); text-wrap: balance; }
+
+.story-bar { position: absolute; left: 0; right: 0; bottom: 0; height: max(7vh, 34px); background: #0c0820; pointer-events: none; animation: story-bar .8s ease-out; }
+.story-bar.top { top: 0; bottom: auto; }
+@keyframes story-bar { from { height: 0; } }
+
+.story-card { position: absolute; left: max(4vw, env(safe-area-inset-left)); top: max(calc(7vh + 24px), 62px); max-width: min(460px, 78vw); opacity: 0; translate: -14px 0; transition: opacity .7s, translate .7s; pointer-events: none; text-shadow: 0 2px 12px #0c0820c0, 0 1px 3px #0c0820; }
+.story-hint { text-align: center; font-size: 15px; font-weight: 700; color: #cfc4f2; }
+.story-card.on { opacity: 1; translate: 0 0; }
+.story-card::before { content: ''; display: block; width: 54px; height: 4px; margin-bottom: 12px; border-radius: 2px; background: var(--gold); }
+.story-card p { margin-top: 4px; font-size: clamp(16px, 1.7vw, 20px); font-weight: 700; }
+.story-card small { font-size: 15px; font-weight: 700; color: #ffd98a; }
+.story.for-memory .story-card { top: auto; bottom: max(calc(7vh + 26px), 66px); max-width: min(620px, 84vw); padding: 16px 20px; border-radius: 14px; background: #180f36d9; }
+.story.for-memory .story-card p { font-size: clamp(18px, 2vw, 23px); line-height: 1.4; }
+
+.story-line { position: absolute; left: 0; right: 0; bottom: max(calc(7vh + 18px), 52px); width: fit-content; max-width: min(820px, 90vw); margin: 0 auto; padding: 10px 22px 12px; border-radius: 14px; background: #140c2ed0; text-align: center; font-size: clamp(18px, 2.3vw, 27px); font-weight: 700; line-height: 1.35; text-wrap: balance; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.story-line.on { opacity: 1; }
+.story-line:empty { padding: 0; }
+.story-line b { display: block; font-size: .68em; color: #ffd98a; }
+.story-line.told { font-weight: 500; }
+
+.story-tools { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; }
+.story-tools button { display: grid; place-items: center; width: 46px; min-height: 46px; padding: 0; border: 0; border-radius: 50%; background: #180f36b8; color: #fffaf2; }
+.story-tools button:hover:not(:disabled) { background: #3a2a72; }
+.story-tools svg { width: 24px; }
+.story-paused { position: absolute; inset: 0; margin: auto; width: 150px; height: 56px; border-radius: 28px; font-size: 19px; }
+
+.story-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; text-align: center; font-weight: 700; pointer-events: none; }
+.story-wait button { pointer-events: auto; }
+.story-wait strong { font: 400 clamp(38px, 7.4vw, 96px)/1.05 var(--display); color: #ffe2a6; }
+.story-wait span { font-size: clamp(17px, 2vw, 24px); }
+.story-wait i { width: 120px; height: 4px; margin-top: 12px; border-radius: 2px; background: linear-gradient(90deg, #ffd98a00, #ffd98a, #ffd98a00) 0 / 60px 100% no-repeat #ffffff24; animation: story-wait 1.3s linear infinite; }
+@keyframes story-wait { from { background-position: -60px 0; } to { background-position: 120px 0; } }
+
+.story-guide { position: absolute; left: 0; right: 0; bottom: max(3.5vh, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 14px; padding: 0 16px; pointer-events: none; animation: rise .8s ease-out; }
+.story-guide button { pointer-events: auto; }
+.story-now { text-align: center; text-shadow: 0 2px 14px #0c0820, 0 1px 3px #0c0820; }
+.story-now p { font-weight: 700; font-size: 17px; }
+.story-guide > .gold { min-width: 168px; border-color: #fff3d2; border-radius: 24px; font-size: 18px; }
+.story-trail { position: relative; display: flex; }
+.story-trail::before { content: ''; position: absolute; left: 22px; right: 22px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #ffffff38; }
+.story-trail button { position: relative; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; }
+.story-trail button:hover:not(:disabled) { background: none; }
+.story-trail i { width: 13px; height: 13px; rotate: 45deg; border-radius: 2px; background: #5b4d8c; box-shadow: 0 0 0 2px #0c082080; transition: scale .2s, background-color .2s; }
+.story-trail .told i, .story-trail button:not(:disabled) i { background: #fff0c6; }
+.story-trail .told i { background: var(--gold); }
+.story-trail [aria-current] i { scale: 1.55; box-shadow: 0 0 0 2px #fffaf2; }
+
+.story-choice { position: absolute; inset: auto 0 max(4vh, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, minmax(0, 390px)); justify-content: center; gap: 14px clamp(14px, 12vw, 190px); padding: 0 18px; animation: rise .9s ease-out; }
+.story-choice h2 { position: fixed; top: max(5vh, 20px); left: 0; right: 0; text-align: center; text-shadow: 0 2px 14px #0c0820; padding: 0 70px; }
+.story-choice button { display: grid; gap: 3px; padding: 15px 20px 17px; border-width: 2px; border-radius: 16px; text-align: left; }
+.story-choice small { font-size: 15px; } .story-choice strong { font: 400 clamp(24px, 3vw, 36px)/1.1 var(--display); } .story-choice span { font-weight: 500; font-size: 16px; line-height: 1.4; }
+.story-choice .side-w { border-color: var(--gold); }
+.story-choice .side-b { background: #1c1340; color: #fffaf2; border-color: #a07bf0; }
+.story-choice .side-b:hover:not(:disabled) { background: #2a1c5c; }
+.story-choice .on { box-shadow: 0 0 0 3px #fffaf2, 0 0 40px #ffce6a80; } .story-choice .side-b.on { box-shadow: 0 0 0 3px #c9aeff, 0 0 40px #8d5cff90; }
+
+@media (max-width: 640px) { .story-choice span { font-size: 14.5px; } .story-choice button { padding: 12px 14px; } .story-trail button { width: 36px; } .story-trail::before { left: 18px; right: 18px; } }
+@media (max-height: 460px) { .story-hint { display: none; } .story-choice span { display: none; } .story-guide { gap: 6px; } }

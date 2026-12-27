@@ -1,9 +1,28 @@
-# Render reads this file to set up the game and its match server as one web service.
+# Render reads this file to set up the game, its match server and the match store.
+# Singapore is the closest region to Nepal. A region cannot be changed later, so
+# this is a new service beside the first one, which ran in Render's default region.
 services:
   - type: web
-    name: anime-chess
+    name: anime-chess-sg
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: anime-chess-matches
+          property: connectionString
+
+  # Keeps games in progress when the server restarts. Only the server above can reach it.
+  - type: keyvalue
+    name: anime-chess-matches
+    region: singapore
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: volatile-ttl

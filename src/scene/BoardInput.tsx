@@ -54,16 +54,25 @@ export function BoardInput({ models }: { models: Models }) {
     }
     const colorAt = (s: Square | null) => useStore.getState().pieces.find((p) => p.square === s)?.color
 
+    const drop = (from: Square, to: Square, dropped: boolean) => { if (actions.tryMove(from, to, dropped)) live.movedAt = performance.now() }
+
     const down = (e: PointerEvent) => {
       if (press || !e.isPrimary || e.button !== 0) return
       const mine = movable()
       aim(e)
-      const goal = mine ? aimed() : null
-      const s = mine && !goal ? pick() : null
+      // Pressing the chosen piece again means that piece, even where its head covers a legal square.
+      const over = mine ? pick() : null
+      const goal = over && over === useStore.getState().selected ? null : mine ? aimed() : null
+      const s = goal ? null : over
       const own = !!s && colorAt(s) === mine
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: own ? s : null, goal, was: own && useStore.getState().selected === s, moved: false }
       // Clicking an own piece that is also a legal target cannot happen, so selecting is always right.
-      if (own) { e.stopPropagation(); actions.select(s) }
+      if (own) {
+        e.stopPropagation()
+        actions.select(s)
+        // The drag carries on when the pointer leaves the window.
+        try { el.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ }
+      }
     }
     const move = (e: PointerEvent) => {
       if (!press) {
@@ -92,7 +101,7 @@ export function BoardInput({ models }: { models: Models }) {
       el.style.cursor = ''
       if (live.dragging) {
         const over = worldToSquare(live.dragPoint.x, live.dragPoint.z)
-        if (e.type !== 'pointercancel' && over && p.from && over !== p.from) actions.tryMove(p.from, over, true)
+        if (e.type !== 'pointercancel' && over && p.from && over !== p.from) drop(p.from, over, true)
         live.dragging = null
         live.hover = null
         return
@@ -103,7 +112,7 @@ export function BoardInput({ models }: { models: Models }) {
       if (!selected) return
       aim(e)
       const s = [p.goal, pick(), flat()].find((x) => x && targets.includes(x))
-      if (s) actions.tryMove(selected, s, false)
+      if (s) drop(selected, s, false)
       else actions.select(null)
     }
     if (import.meta.env.DEV) Object.assign(window, {

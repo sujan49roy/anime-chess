@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Square } from '../game/rules'
+import { calm } from '../settings'
 import { useStore } from '../store'
 import { live, squareToWorld } from './stage'
 
@@ -29,22 +30,51 @@ function StandInBoard() {
 }
 
 const plate = new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2)
-const dot = new THREE.CircleGeometry(0.15, 28).rotateX(-Math.PI / 2)
-const ringShape = new THREE.RingGeometry(0.38, 0.47, 40).rotateX(-Math.PI / 2)
+const wide = new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2)
+const beat = { value: 0 }
+/** Rings of light. `kind` 0 is an empty square you may move to, 1 a piece you may take, 2 the king in check. */
+const ringMaterial = (color: string, kind: number) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, toneMapped: false, uniforms: { beat, color: { value: new THREE.Color(color).convertLinearToSRGB() }, kind: { value: kind } },
+  vertexShader: 'varying vec2 at; void main(){ at = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `varying vec2 at; uniform float beat, kind; uniform vec3 color;
+    float band(float r, float c, float w){ float d = abs(r - c); return smoothstep(w, w * .35, d) + .55 * exp(-d * d / (w * w * 7.)); }
+    void main(){
+      float r = length(at), a; vec3 c = color;
+      if (kind < .5) { float k = .5 + .5 * sin(beat * 3.2); a = band(r, .23 + .015 * k, .036) * (.78 + .22 * k) + .18 * smoothstep(.23, .0, r); c = mix(c, vec3(1.), .5 * band(r, .23 + .015 * k, .012)); }
+      else if (kind < 1.5) { float k = .5 + .5 * sin(beat * 3.2); a = band(r, .43 + .012 * k, .03) * (.8 + .2 * k); c = mix(c, vec3(1.), .4 * band(r, .43 + .012 * k, .014)); }
+      else {
+        // Slow rings of red spreading from under the king, a little more than one a second.
+        float t = fract(beat * .55), u = fract(beat * .55 + .5);
+        a = .75 * smoothstep(.62, .12, r) * (.72 + .28 * sin(beat * 3.4)) + band(r, .3 + t * .5, .035) * (1. - t) + band(r, .3 + u * .5, .035) * (1. - u);
+        a *= smoothstep(.85, .7, r);
+      }
+      // A soft dark edge keeps the light readable on cream squares as well as on black ones.
+      float at0 = kind < .5 ? .23 : .43, shade = kind < 1.5 ? .5 * exp(-pow((r - at0) / .075, 2.)) : 0.;
+      a = min(1., a);
+      float all = a + shade * (1. - a);
+      gl_FragColor = vec4(mix(color * .22, c, a / max(all, .001)), all);
+    }`,
+})
+const LIGHTS = { go: ringMaterial('#12cdf5', 0), take: ringMaterial('#ffb02e', 1), check: ringMaterial('#ff1f3d', 2) }
 
-function Mark({ square, geometry, color, opacity, y }: { square: Square; geometry: THREE.BufferGeometry; color: string; opacity: number; y: number }) {
+function Mark({ square, color, opacity, y }: { square: Square; color: string; opacity: number; y: number }) {
   const p = squareToWorld(square)
   return (
-    <mesh geometry={geometry} position={[p.x, y, p.z]} renderOrder={1}>
+    <mesh geometry={plate} position={[p.x, y, p.z]} renderOrder={1}>
       <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
     </mesh>
   )
+}
+function Ring({ square, material, y }: { square: Square; material: THREE.Material; y: number }) {
+  const p = squareToWorld(square)
+  return <mesh geometry={wide} material={material} position={[p.x, y, p.z]} renderOrder={2} />
 }
 
 function Marks() {
   const { selected, targets, last, check, pieces } = useStore()
   const hover = useRef<THREE.Mesh>(null)
-  useFrame(() => {
+  useFrame((_, delta) => {
+    if (!calm()) beat.value += Math.min(delta, 0.1)
     const m = hover.current!
     m.visible = !!live.hover && !!live.dragging
     if (live.hover) { squareToWorld(live.hover, m.position); m.position.y = 0.012 }
@@ -52,10 +82,10 @@ function Marks() {
   const taken = new Set(pieces.map((p) => p.square))
   return (
     <>
-      {last && [last.from, last.to].map((s) => <Mark key={'l' + s} square={s} geometry={plate} color="#ffd257" opacity={0.36} y={0.004} />)}
-      {check && <Mark square={check} geometry={plate} color="#ff2f4e" opacity={0.6} y={0.006} />}
-      {selected && <Mark square={selected} geometry={plate} color="#4fd0e6" opacity={0.55} y={0.008} />}
-      {targets.map((s) => <Mark key={s} square={s} geometry={taken.has(s) ? ringShape : dot} color="#18b6d4" opacity={0.92} y={0.014} />)}
+      {last && [last.from, last.to].map((s) => <Mark key={'l' + s} square={s} color="#ffd257" opacity={0.34} y={0.004} />)}
+      {check && <Ring square={check} material={LIGHTS.check} y={0.01} />}
+      {selected && <Mark square={selected} color="#4fd0e6" opacity={0.5} y={0.008} />}
+      {targets.map((s) => <Ring key={s} square={s} material={taken.has(s) ? LIGHTS.take : LIGHTS.go} y={0.014} />)}
       <mesh ref={hover} geometry={plate} renderOrder={1}><meshBasicMaterial color="#4fd0e6" transparent opacity={0.45} depthWrite={false} toneMapped={false} /></mesh>
     </>
   )

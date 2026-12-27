@@ -1,28 +1,45 @@
-import type { Color, Promotion, Result, Square } from './rules.ts'
+import type { Color, Result } from './rules.ts'
 
-/** Messages between the browser and the match server, sent as JSON over a WebSocket. */
+/**
+ * Messages between the browser and the match server, as JSON over one WebSocket.
+ * During play only single moves travel. The full match is sent on joining,
+ * reconnecting, or when the server turns a move down.
+ */
 export type ClientMessage =
   | { t: 'create' }
-  | { t: 'join'; code: string; token?: string }
-  | { t: 'move'; from: Square; to: Square; promotion?: Promotion; ply: number }
-  | { t: 'resign' }
-  | { t: 'draw'; answer: 'offer' | 'accept' | 'decline' | 'claim' }
-  | { t: 'rematch' }
+  /** `fresh` marks a newly opened tab, which should not push out another tab of the same player. */
+  | { t: 'join'; code: string; token?: string; fresh?: boolean }
+  /** `u` is from + to + promotion, such as e7e8q. `n` is how many moves came before it. */
+  | { t: 'move'; u: string; n: number }
+  | { t: 'claim' }
+  | { t: 'restart' }
+  | { t: 'answer'; yes: boolean }
+  | { t: 'leave' }
+  /** Heartbeat. `rtt` is the last round trip this device measured, in ms. */
+  | { t: 'ping'; at: number; rtt?: number }
+
+export type MatchStatus = 'waiting' | 'playing' | 'paused' | 'finished'
 
 export interface MatchState {
-  /** Goes up by one with every rematch. */
+  /** Goes up by one with every restart or rematch. */
   round: number
   moves: string[]
   result: Result | null
-  /** Your colour this round; colours swap on a rematch. */
+  status: MatchStatus
+  /** Your colour this round; colours swap after a finished game. */
   you: Color
-  friend: 'waiting' | 'here' | 'away'
-  drawOffer: Color | null
-  rematch: Color | null
+  /** Who asked for a new game and is waiting for an answer. */
+  asked: Color | null
   wins: { you: number; friend: number }
+  /** False once the other player has quit for good. */
+  friendStays: boolean
 }
 
 export type ServerMessage =
   | { t: 'joined'; code: string; token: string }
   | { t: 'state'; state: MatchState }
-  | { t: 'error'; code: 'not-found' | 'full' | 'busy' | 'bad-message'; message: string }
+  | { t: 'moved'; u: string; n: number }
+  | { t: 'pong'; at: number; friendRtt: number | null }
+  /** The server is about to restart. Reconnect and carry on. */
+  | { t: 'restarting' }
+  | { t: 'error'; code: 'not-found' | 'full' | 'busy' | 'slow-down' | 'bad-message'; message: string }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { loadFile } from './gltf'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { PieceSymbol } from '../game/rules'
 
@@ -12,12 +12,12 @@ export type Models = Record<PieceSymbol, PieceModel>
 const FILES: Partial<Record<PieceSymbol, string>> = { k: 'king.glb', q: 'queen.glb', b: 'bishop.glb', n: 'knight.glb', r: 'rook.glb', p: 'pawn.glb' }
 const BOARD: string | null = 'board.glb'
 
-// Colours and roughness below are the approved chess set's own, as saved in its files.
-export const GOLD = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.62, 0.26), roughness: 0.26, metalness: 1 })
+// The approved chess set's own colours. White is held a shade under pure white, so its folds and edges stay readable in full sun.
+export const GOLD = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.62, 0.26), roughness: 0.22, metalness: 1, envMapIntensity: 1.25 })
 
 /** White porcelain, and the same porcelain glazed black for the other side. */
 const glaze = (map: THREE.Texture | null = null, normalMap: THREE.Texture | null = null) => ({
-  w: new THREE.MeshPhysicalMaterial({ map, normalMap, roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.18, envMapIntensity: 0.6 }),
+  w: new THREE.MeshPhysicalMaterial({ map, normalMap, color: new THREE.Color(0.93, 0.885, 0.83), roughness: 0.24, clearcoat: 0.85, clearcoatRoughness: 0.1, envMapIntensity: 0.78 }),
   b: new THREE.MeshPhysicalMaterial({ map, normalMap, color: new THREE.Color(0.04, 0.04, 0.058), roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.6 }),
 })
 
@@ -78,28 +78,10 @@ function readModel(root: THREE.Object3D): PieceModel {
   return { parts, height: new THREE.Box3().setFromObject(root).max.y }
 }
 
-/** Decodes textures through <img>, which also works on hosts whose security policy blocks fetching blob: links. */
-function gltf() {
-  const loader = new GLTFLoader()
-  loader.register((parser) => {
-    parser.textureLoader = new THREE.TextureLoader(parser.options.manager)
-    return { name: 'img-textures' }
-  })
-  return loader
-}
-
-/** Some hosts will not serve .glb files. A build with VITE_MODELS=json reads them as base64 JSON instead (npm run build:preview). */
-async function loadScene(file: string) {
-  const url = `${import.meta.env.BASE_URL}models/${file}`
-  if (import.meta.env.VITE_MODELS !== 'json') return (await gltf().loadAsync(url)).scene
-  const text = atob((await (await fetch(url.replace('.glb', '.json'))).json()).glb)
-  return (await gltf().parseAsync(Uint8Array.from(text, (c) => c.charCodeAt(0)).buffer, '')).scene
-}
-
 export async function loadModels(): Promise<Models> {
   const models = standIns()
   await Promise.all(Object.entries(FILES).map(async ([type, file]) => {
-    try { models[type as PieceSymbol] = readModel(await loadScene(file)) }
+    try { models[type as PieceSymbol] = readModel((await loadFile(`models/${file}`)).scene) }
     catch (e) { console.warn(`Could not load ${file}; using the stand-in.`, e) }
   }))
   return models
@@ -108,11 +90,14 @@ export async function loadModels(): Promise<Models> {
 export async function loadBoard(): Promise<THREE.Object3D | null> {
   if (!BOARD) return null
   try {
-    const scene = await loadScene(BOARD)
+    const scene = (await loadFile(`models/${BOARD}`)).scene
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
       o.receiveShadow = true
-      if ((o.material as THREE.Material).name === 'gold') o.material = GOLD
+      if ((o.material as THREE.Material).name === 'gold') { o.material = GOLD; return }
+      // Polished stone: a touch deeper than the pieces, with clear reflections.
+      const m = o.material as THREE.MeshPhysicalMaterial
+      m.color.multiply(new THREE.Color(0.86, 0.82, 0.80)); m.roughness = Math.min(m.roughness, 0.2); m.envMapIntensity = 0.8
     })
     return scene
   } catch (e) { console.warn('Could not load the board; using the stand-in.', e); return null }
