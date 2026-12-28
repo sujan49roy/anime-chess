@@ -4,9 +4,11 @@ import * as THREE from 'three'
 import type { Square } from '../game/rules'
 import { actions, canMove, movable, useStore } from '../store'
 import type { Models } from './models'
+import { buzz } from '../phone'
 import { live, squareToWorld, worldToSquare } from './stage'
 
-const LIFT = 0.45
+/** How high a carried piece hangs. Under a finger it hangs higher, so that it can be seen. */
+const LIFT = 0.45, HELD = 1.15
 
 /**
  * Drag a piece, or click it and then click a square. A press on your own piece
@@ -19,7 +21,7 @@ export function BoardInput({ models }: { models: Models }) {
     const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), hit = new THREE.Vector3()
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
     const box = new THREE.Box3()
-    let press: { id: number; x: number; y: number; from: Square | null; goal: Square | null; was: boolean; moved: boolean } | null = null
+    let press: { id: number; touch: boolean; x: number; y: number; from: Square | null; goal: Square | null; was: boolean; moved: boolean } | null = null
 
     const aim = (e: PointerEvent) => {
       const r = el.getBoundingClientRect()
@@ -46,11 +48,11 @@ export function BoardInput({ models }: { models: Models }) {
     }
     const flat = () => (ray.ray.intersectPlane(ground, hit) ? worldToSquare(hit.x, hit.z) : null)
     /** A legal destination aimed at near its centre, which counts even behind the head of another piece. */
-    const aimed = () => {
+    const aimed = (within: number) => {
       const s = flat()
       if (!s || !useStore.getState().targets.includes(s)) return null
       const c = squareToWorld(s)
-      return Math.hypot(hit.x - c.x, hit.z - c.z) < 0.3 ? s : null
+      return Math.hypot(hit.x - c.x, hit.z - c.z) < within ? s : null
     }
     const colorAt = (s: Square | null) => useStore.getState().pieces.find((p) => p.square === s)?.color
 
@@ -62,14 +64,15 @@ export function BoardInput({ models }: { models: Models }) {
       aim(e)
       // Pressing the chosen piece again means that piece, even where its head covers a legal square.
       const over = mine ? pick() : null
-      const goal = over && over === useStore.getState().selected ? null : mine ? aimed() : null
+      const goal = over && over === useStore.getState().selected ? null : mine ? aimed(e.pointerType === 'mouse' ? 0.3 : 0.42) : null
       const s = goal ? null : over
       const own = !!s && colorAt(s) === mine
-      press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: own ? s : null, goal, was: own && useStore.getState().selected === s, moved: false }
+      press = { id: e.pointerId, touch: e.pointerType !== 'mouse', x: e.clientX, y: e.clientY, from: own ? s : null, goal, was: own && useStore.getState().selected === s, moved: false }
       // Clicking an own piece that is also a legal target cannot happen, so selecting is always right.
       if (own) {
         e.stopPropagation()
         actions.select(s)
+        if (press.touch) buzz(8)
         // The drag carries on when the pointer leaves the window.
         try { el.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ }
       }
@@ -90,9 +93,11 @@ export function BoardInput({ models }: { models: Models }) {
         el.style.cursor = 'grabbing'
       }
       // The square under the pointer is the one that counts, so follow the board surface.
-      if (ray.ray.intersectPlane(ground, hit)) live.dragPoint.set(THREE.MathUtils.clamp(hit.x, -5.5, 5.5), LIFT, THREE.MathUtils.clamp(hit.z, -5.5, 5.5))
+      if (ray.ray.intersectPlane(ground, hit)) live.dragPoint.set(THREE.MathUtils.clamp(hit.x, -5.5, 5.5), press.touch ? HELD : LIFT, THREE.MathUtils.clamp(hit.z, -5.5, 5.5))
       const over = worldToSquare(live.dragPoint.x, live.dragPoint.z)
-      live.hover = over && useStore.getState().targets.includes(over) ? over : null
+      const next = over && useStore.getState().targets.includes(over) ? over : null
+      if (next && next !== live.hover) { live.hear('aim', live.dragPoint); if (press.touch) buzz(6) }
+      live.hover = next
     }
     const up = (e: PointerEvent) => {
       if (!press || e.pointerId !== press.id) return
@@ -101,7 +106,10 @@ export function BoardInput({ models }: { models: Models }) {
       el.style.cursor = ''
       if (live.dragging) {
         const over = worldToSquare(live.dragPoint.x, live.dragPoint.z)
+        const before = useStore.getState().move.seq
         if (e.type !== 'pointercancel' && over && p.from && over !== p.from) drop(p.from, over, true)
+        // It goes home by itself when it may not stand there.
+        if (p.from && useStore.getState().move.seq === before && !useStore.getState().promoting) live.hear('slide', squareToWorld(p.from))
         live.dragging = null
         live.hover = null
         return

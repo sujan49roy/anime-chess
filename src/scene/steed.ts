@@ -6,10 +6,11 @@ import type { Particles } from './particles'
 
 /** The knight comes alive as a horse, which rears, leaps and lands. */
 
-const BEATS: Beats = { change: 0.5, open: 1.05, go: 1.5, hit: 2.24, land: 2.24, fold: 2.5, set: 3.1, end: 3.6, steps: [] }
+const BEATS: Beats = { change: 0.8, open: 1.6, go: 2.35, hit: 3.85, land: 3.85, fold: 4.25, set: 5.1, end: 5.55, steps: [] }
 /** Height of the horse, in squares. */
 const TALL = 1.42
-const HOP = 1.75
+/** How high it leaps, in squares: a long low stride over open ground, a little more between two pieces on its way. */
+const HOP = 0.26, OVER = 0.52
 const { clamp, smoothstep } = THREE.MathUtils
 const RAD = Math.PI / 180
 
@@ -22,18 +23,18 @@ const P = (pitch: number, spine: number, chest: number, neck: number, neck2: num
 const STAND = P(0, 0, 0, 0, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0], 0, 0)
 const KEYS: [number, Pose][] = [
   [BEATS.change, P(-14, 0, 0, 6, 10, 8, [-30, -8, 60, 40], [4, 10, -8, 4], 6, 3)],
-  [BEATS.open, P(-42, -4, -4, 12, 18, 14, [-62, -22, 98, 55], [18, 22, -4, 6], 13, 6)],
-  [BEATS.open + 0.2, P(-36, -4, -4, 16, 20, 16, [-54, -16, 88, 50], [4, 38, -26, 20], 16, 6)],
-  [BEATS.go, P(-27, 2, 2, 2, 2, -4, [-58, -10, 76, 46], [46, -4, 14, 34], 9, 5)],
-  [BEATS.go + 0.3, P(-3, 3, 3, -4, -2, -6, [-62, 0, 62, 50], [40, 34, -14, 44], 8, 8)],
-  [BEATS.land - 0.12, P(16, 0, -2, -14, -6, -2, [-42, -4, 14, 4], [-14, 58, -34, 40], 7, 7)],
+  [BEATS.open, P(-30, -4, -4, 12, 18, 14, [-62, -22, 98, 55], [18, 22, -4, 6], 13, 6)],
+  [BEATS.open + 0.35, P(-26, -4, -4, 16, 20, 16, [-54, -16, 88, 50], [4, 38, -26, 20], 16, 6)],
+  [BEATS.go, P(-18, 2, 2, 2, 2, -4, [-58, -10, 76, 46], [46, -4, 14, 34], 9, 5)],
+  [BEATS.go + 0.62, P(-3, 3, 3, -4, -2, -6, [-62, 0, 62, 50], [40, 34, -14, 44], 8, 8)],
+  [BEATS.land - 0.22, P(16, 0, -2, -14, -6, -2, [-42, -4, 14, 4], [-14, 58, -34, 40], 7, 7)],
   [BEATS.land, P(13, -2, -3, -10, 2, 6, [-22, -4, 4, 0], [-22, 46, -30, 22], 5, 6)],
-  [BEATS.land + 0.16, P(3, 2, 4, 14, 14, 8, [-12, 0, 18, -4], [-20, 34, -20, 8], 4, 3)],
-  [BEATS.fold + 0.1, P(0, 0, 0, 6, 14, 12, [-4, 0, 8, 2], [-2, 4, -3, 0], 3, 1)],
+  [BEATS.land + 0.24, P(3, 2, 4, 14, 14, 8, [-12, 0, 18, -4], [-20, 34, -20, 8], 4, 3)],
+  [BEATS.fold + 0.15, P(0, 0, 0, 6, 14, 12, [-4, 0, 8, 2], [-2, 4, -3, 0], 3, 1)],
   [BEATS.set, STAND],
 ]
 const list = (p: Pose) => [p.pitch, p.spine, p.chest, p.neck, p.neck2, p.head, ...p.front, ...p.hind, p.split, p.splitH]
-const REAR = list(KEYS[2][1]), AIR = list(KEYS[5][1])
+const REAR = [-36, ...list(KEYS[2][1]).slice(1)], AIR = list(KEYS[5][1])
 const FRAMES = KEYS.map(([t, p]) => ({ t, v: list(p) }))
 /** Smooth through every key, without stopping at each. */
 function sample(t: number) {
@@ -147,9 +148,9 @@ export class Steed extends Living {
 
   /** Someone comes for it: it rears, strikes with its hooves, and falls. */
   private meet(t: number, delta: number) {
-    const { fate, beats: k } = this, gone = this.fall(t), { parry } = fate!
+    const { fate, beats: k } = this, gone = this.fall(t), { clashes } = fate!
     if (t < k.change - 0.1) return
-    const up = smoothstep(t, k.change, k.open + 0.1), down = parry === null ? 0 : smoothstep(t, parry - 0.14, parry) * (1 - smoothstep(t, parry + 0.05, parry + 0.35)), paw = Math.sin(t * 9) * 9
+    const up = smoothstep(t, k.change, k.open + 0.1), down = Math.max(0, ...clashes.map((c) => smoothstep(t, c - 0.16, c) * (1 - smoothstep(t, c + 0.06, c + 0.36)))), paw = Math.sin(t * 9) * 9
     const v = REAR.map((x, i) => x * up * (1 - down * 0.85) + AIR[i] * gone * 0.8)
     v[6] += paw * up; v[8] -= paw * up; v[16] += paw * up * 0.6
     this.rig.pose(v, 1 - smoothstep(gone, 0, 0.1), delta, V(), V())
@@ -160,8 +161,8 @@ export class Steed extends Living {
     const { body, size } = this, k = BEATS
     const air = clamp((t - k.go) / (k.land - k.go), 0, 1)
     body.position.lerpVectors(this.from, this.to, air)
-    body.position.y = 4 * HOP * air * (1 - air)
-    body.rotation.y = this.home + this.turn * smoothstep(t, 0.28, 0.95) * (1 - smoothstep(t, k.fold - 0.05, k.set))
+    body.position.y = 4 * (this.via.length ? OVER : HOP) * air * (1 - air)
+    body.rotation.y = this.home + this.turn * smoothstep(t, 0.45, 1.5) * (1 - smoothstep(t, k.fold - 0.05, k.set))
     if (t > k.change - 0.1 && t < k.set) {
       // Hair and cloth feel the horse speed up, stop and turn, and the air it moves through.
       const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -body.rotation.y), push = V(), wind = V()

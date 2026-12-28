@@ -9,7 +9,7 @@
   radial-gradient(1.5px 1.5px at 12% 18%, #fff, #fff0), radial-gradient(2px 2px at 24% 38%, #ffe9b8, #fff0), radial-gradient(1.5px 1.5px at 38% 9%, #fff, #fff0), radial-gradient(2px 2px at 61% 14%, #fff, #fff0),
   radial-gradient(1.5px 1.5px at 72% 33%, #dccfff, #fff0), radial-gradient(2px 2px at 86% 12%, #ffe9b8, #fff0), radial-gradient(1.5px 1.5px at 93% 41%, #fff, #fff0), radial-gradient(1.5px 1.5px at 5% 44%, #dccfff, #fff0),
   radial-gradient(90vmin 60vmin at 50% 54%, #7a55c8, #4a2f8a88 50%, #4a2f8a00), linear-gradient(#150c33, #2b1b5e 34%, #4a3188 54%, #1c1142); }
-.landing .dark { opacity: 0; background: #0c0820; pointer-events: none; }
+.landing .dark { opacity: 0; background: radial-gradient(1.5px 1.5px at 18% 26%, #ffe9b8, #fff0), radial-gradient(2px 2px at 31% 71%, #fff, #fff0), radial-gradient(1.5px 1.5px at 44% 18%, #d5c4ff, #fff0), radial-gradient(2px 2px at 63% 34%, #ffe9b8, #fff0), radial-gradient(1.5px 1.5px at 77% 66%, #fff, #fff0), radial-gradient(1.5px 1.5px at 88% 22%, #d5c4ff, #fff0), radial-gradient(70vmax 60vmax at 50% 52%, #1a1244, #0c0820); pointer-events: none; }
 
 .comic { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); aspect-ratio: 16 / 9; opacity: .17; transform: translate(-50%, -50%); will-change: transform, opacity; }
 .comic img { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -26,21 +26,52 @@
 .lantern { width: max(9vmin, 56px); }
 .lantern::before { content: ''; position: absolute; left: 50%; top: 45%; width: 420%; aspect-ratio: 1; translate: -50% -50%; background: radial-gradient(closest-side, #ffdc84b0, #ffdc8400); }
 .lantern svg { position: relative; }
-.picture { width: min(58vw, 90vh); padding: clamp(6px, .8vw, 12px); background: #fffaf0; border: 4px solid #2f1d49; box-shadow: 0 18px 40px #2f1d4940; }
+.picture { --w: min(58vw, 90vh); width: var(--w); padding: clamp(6px, .8vw, 12px); background: #fffaf0; border: 4px solid #2f1d49; box-shadow: 0 18px 40px #2f1d4940; }
+.picture figcaption { position: absolute; left: clamp(6px, .8vw, 12px); right: clamp(6px, .8vw, 12px); bottom: clamp(6px, .8vw, 12px); padding: calc(var(--w) * .1) 6% calc(var(--w) * .026); background: linear-gradient(#150a2e00, #150a2ecc 62%); color: #ffedc4; font: 400 calc(var(--w) * .068)/1.12 'Great Vibes', cursive; text-align: center; text-wrap: balance; -webkit-text-stroke: .012em #ffedc4; text-shadow: 0 .04em .12em #0c0520, 0 0 .5em #0c0520; }
 .picture img { display: block; width: 100%; aspect-ratio: 8 / 5; object-fit: cover; }
-.door { width: 36vh; height: 54vh; border-radius: 18vh 18vh 0 0; background: #0c0820; box-shadow: 0 0 0 .9vh #f3c45c, 0 0 0 1.5vh #8a5a1c, 0 0 9vh 3vh #ffd98a90; }
+/* A walnut door with gold set into it, that stands alone on the road. One unit is half its width. */
+.door { --u: min(22vh, 44vw); transition: none; width: calc(var(--u) * 2); height: calc(var(--u) * 3.9); min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; pointer-events: none; perspective: calc(var(--u) * 6); }
+@media (max-height: 520px) { .door { --u: min(19vh, 44vw); } }
+.landing .door:hover:not(:disabled) { background: none; }
+.door:focus-visible { outline: .6vh solid #ffe9b8; outline-offset: 5vh; }
+.door > * { position: absolute; }
+.glow { inset: -45% -110%; background: radial-gradient(closest-side, #ffe6b84d, #d9b8ff26 55%, #d9b8ff00); }
+.beyond { inset: 0; width: 100%; height: 100%; border-radius: calc(var(--u) * .13) calc(var(--u) * .13) 0 0; }
+.leaf { inset: 0; transform-origin: 100% 50%; will-change: transform; background: #3d211b center / 100% 100%; border-radius: calc(var(--u) * .13) calc(var(--u) * .13) 0 0; }
+/* The golden handle at the left edge, halfway up. It turns around the middle of its own plate. */
+.lever { position: absolute; left: calc(var(--u) * .02); top: calc(50% - var(--u) * .034); width: calc(var(--u) * .92); aspect-ratio: 600 / 204; transform-origin: 17% 50%; background: center / 100% 100% no-repeat; filter: drop-shadow(0 calc(var(--u) * .05) calc(var(--u) * .045) #12060499); }
+/* A frame of pale stone with a warm light around it, and two hinges on the right */
+.frame { inset: calc(var(--u) * -.23) calc(var(--u) * -.23) 0; border-radius: calc(var(--u) * .34) calc(var(--u) * .34) 0 0; filter: drop-shadow(0 0 calc(var(--u) * .035) #ffd79a) drop-shadow(0 0 calc(var(--u) * .16) #ffb96480); }
+.frame::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(60% 9% at 18% 12%, #fffdf6, #fffdf600), radial-gradient(9% 40% at 97% 60%, #e2bfa8b0, #e2bfa800), linear-gradient(168deg, #fffaf0, #f8e7d0 40%, #eed3bd 74%, #f7e6d2); box-shadow: inset 0 calc(var(--u) * .03) calc(var(--u) * .03) #fff, inset calc(var(--u) * -.03) calc(var(--u) * -.02) calc(var(--u) * .05) #b98a7480; --e: calc(var(--u) * .23); -webkit-mask: linear-gradient(#000 0 0) 0 0 / var(--e) 100% no-repeat, linear-gradient(#000 0 0) 100% 0 / var(--e) 100% no-repeat, linear-gradient(#000 0 0) 0 0 / 100% var(--e) no-repeat, radial-gradient(circle at 100% 100%, #0000 calc(var(--u) * .13), #000 calc(var(--u) * .135)) var(--e) var(--e) / calc(var(--u) * .13) calc(var(--u) * .13) no-repeat, radial-gradient(circle at 0 100%, #0000 calc(var(--u) * .13), #000 calc(var(--u) * .135)) calc(100% - var(--e)) var(--e) / calc(var(--u) * .13) calc(var(--u) * .13) no-repeat; mask: linear-gradient(#000 0 0) 0 0 / var(--e) 100% no-repeat, linear-gradient(#000 0 0) 100% 0 / var(--e) 100% no-repeat, linear-gradient(#000 0 0) 0 0 / 100% var(--e) no-repeat, radial-gradient(circle at 100% 100%, #0000 calc(var(--u) * .13), #000 calc(var(--u) * .135)) var(--e) var(--e) / calc(var(--u) * .13) calc(var(--u) * .13) no-repeat, radial-gradient(circle at 0 100%, #0000 calc(var(--u) * .13), #000 calc(var(--u) * .135)) calc(100% - var(--e)) var(--e) / calc(var(--u) * .13) calc(var(--u) * .13) no-repeat; }
+.frame::after { content: ''; position: absolute; inset: calc(var(--u) * .195) calc(var(--u) * .195) 0; border: calc(var(--u) * .035) solid; border-color: #f3d083 #a9752a #8a5a1e #e5b456; border-bottom: 0; border-radius: calc(var(--u) * .165) calc(var(--u) * .165) 0 0; }
+.hinge { right: calc(var(--u) * -.055); width: calc(var(--u) * .085); height: calc(var(--u) * .32); border-radius: calc(var(--u) * .03); background: linear-gradient(90deg, #8a5a1e, #ffe3a0 38%, #d49b3a 62%, #7a4d18); box-shadow: 0 calc(var(--u) * .02) calc(var(--u) * .04) #1d0b0580, inset 0 calc(var(--u) * .14) 0 calc(var(--u) * -.134) #6b4212, inset 0 calc(var(--u) * -.14) 0 calc(var(--u) * -.134) #6b4212; }
+.hinge.up { top: 14%; } .hinge.down { bottom: 12%; }
+.step { left: calc(var(--u) * -.36); right: calc(var(--u) * -.36); top: 100%; height: calc(var(--u) * .17); background: linear-gradient(#fff6e6, #d9c0dc); box-shadow: 0 0 0 calc(var(--u) * .02) #e3b04c, 0 calc(var(--u) * .1) calc(var(--u) * .3) #150c3390; border-radius: calc(var(--u) * .03); }
+.door:hover .lever { filter: brightness(1.18) drop-shadow(0 calc(var(--u) * .05) calc(var(--u) * .045) #12060499); }
+
+/* What the last match has left over the road */
+.felt { position: absolute; inset: 0; pointer-events: none; }
+.felt-b { background: radial-gradient(120vmax 70vmax at 50% 30%, #3b1f78, #0a0518 70%); mix-blend-mode: multiply; animation: lift 19s ease-in forwards; }
+.felt-w { background: radial-gradient(80vmax 60vmax at 50% 40%, #fffbe8, #ffd98a90 55%, #ffd98a00); animation: lift 6s ease-out forwards; }
+@keyframes lift { 0%, 30% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 .words { position: absolute; left: 0; right: 0; padding: 0 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
-.words.hero { top: 9vh; } .words.hint { bottom: max(6vh, env(safe-area-inset-bottom)); } .words.end { top: 11vh; visibility: hidden; }
+.words.hero { top: 9vh; } .words.hint { bottom: max(6vh, env(safe-area-inset-bottom)); } .words.end { top: 5vh; pointer-events: none; visibility: hidden; }
 .words h1, .words h2 { font-family: var(--display); font-weight: 400; color: #fffdf6; -webkit-text-stroke: .16em #8a4b2a; paint-order: stroke fill; text-shadow: 0 .07em 0 #8a4b2a; text-wrap: balance; }
 .words h1 { font-size: clamp(38px, min(7.4vw, 11.5vh), 116px); line-height: 1.08; } .words h1 span { display: block; }
 .words h2 { max-width: 15em; font-size: clamp(32px, min(5.6vw, 10vh), 84px); line-height: 1.15; -webkit-text-stroke-color: #2f1d49; text-shadow: 0 .07em 0 #2f1d49; }
-.words h2 button { min-height: 0; padding: 0; border: 0; background: none; color: #ffd97a; font: inherit; -webkit-text-stroke: inherit; paint-order: inherit; text-shadow: inherit; }
-.words h2 button:hover:not(:disabled) { background: none; color: #fff0c0; }
+/* On a narrow screen the sound button stands in the corner above these words, and they keep to one line above the door. */
+@media (max-width: 700px) and (orientation: portrait) { .landing .words.end { top: calc(max(12px, env(safe-area-inset-top)) + 64px); gap: 4px; } .end h2 { font-size: min(9vw, 46px); white-space: nowrap; } }
 .words p { padding: 6px 18px; border-radius: 22px; background: #fffaf0e6; color: #5d3420; font-size: 18px; font-weight: 700; text-wrap: balance; }
+
+/* On a phone a button does what turning the wheel does on a computer. */
+.hint .play { min-width: 210px; padding: 0 30px; border-radius: 28px; box-shadow: 0 8px 22px #5d342040; }
+.words.end p { background: none; color: #ffe9b8; font-size: clamp(20px, 3.4vh, 34px); text-shadow: 0 0 3px #150c33, 0 2px 10px #150c33; }
 
 /* For the keyboard and screen readers: seen only while one of them has the focus */
 .ways { position: fixed; left: 0; right: 0; bottom: 20px; z-index: 3; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
 .ways button { opacity: 0; } .ways button:focus-visible { opacity: 1; pointer-events: auto; }
 
-@media (max-aspect-ratio: 9/10) { .picture { width: 88vw; } .cloud { width: 76vw; } .words.hero { top: 12vh; } }
+@media (max-aspect-ratio: 9/10) { .picture { --w: 88vw; } .cloud { width: 76vw; } .words.hero { top: 12vh; } }
+/* A phone on its side: little height, so the words stand in one row and leave the road free. */
+@media (max-height: 520px) { .words.hint { flex-direction: row; justify-content: center; bottom: max(14px, env(safe-area-inset-bottom)); } .hint .play { min-width: 170px; min-height: 48px; } .words.hero { top: 6vh; } .words.end { top: 3vh; gap: 2px; } }

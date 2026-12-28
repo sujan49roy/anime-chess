@@ -1,8 +1,9 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Square } from '../game/rules'
+import { after } from '../clock'
 import { calm } from '../settings'
 import { useStore } from '../store'
 import { live, squareToWorld } from './stage'
@@ -70,9 +71,25 @@ function Ring({ square, material, y }: { square: Square; material: THREE.Materia
   return <mesh geometry={wide} material={material} position={[p.x, y, p.z]} renderOrder={2} />
 }
 
+/** A line of red light running from whoever gives check to the king. */
+const threat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, toneMapped: false, uniforms: { beat },
+  vertexShader: 'varying vec2 at; void main(){ at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: 'varying vec2 at; uniform float beat; void main(){ float d = abs(at.x - .5) * 2., k = fract(at.y * 3. - beat * 1.1), a = smoothstep(1., .2, d) * (.32 + .55 * smoothstep(.0, .5, k) * smoothstep(1., .6, k)) * smoothstep(0., .12, at.y) * smoothstep(1., .9, at.y); gl_FragColor = vec4(mix(vec3(.92, .06, .20), vec3(1., .72, .66), smoothstep(.35, .0, d) * .6), a); }',
+})
+const strip = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+function Threat({ from, to }: { from: Square; to: Square }) {
+  const a = squareToWorld(from), b = squareToWorld(to)
+  return <mesh geometry={strip} material={threat} position={[(a.x + b.x) / 2, 0.009, (a.z + b.z) / 2]} rotation-y={Math.atan2(a.x - b.x, a.z - b.z)} scale={[0.2, 1, a.distanceTo(b)]} renderOrder={2} />
+}
+
 function Marks() {
-  const { selected, targets, last, check, pieces } = useStore()
-  const hover = useRef<THREE.Mesh>(null)
+  const { selected, targets, last, check: now, checkers, pieces, move } = useStore()
+  // The warning comes when the piece that gives check has arrived, not while it is still on its way.
+  const [seen, setSeen] = useState(-1)
+  useEffect(() => after(move.event ? live.lands * 1000 : 0, () => setSeen(move.seq)), [move])
+  const check = seen === move.seq ? now : null
+  const hover = useRef<THREE.Mesh>(null), finger = useMemo(() => matchMedia('(pointer: coarse)').matches, [])
   useFrame((_, delta) => {
     if (!calm()) beat.value += Math.min(delta, 0.1)
     const m = hover.current!
@@ -83,10 +100,12 @@ function Marks() {
   return (
     <>
       {last && [last.from, last.to].map((s) => <Mark key={'l' + s} square={s} color="#ffd257" opacity={0.34} y={0.004} />)}
+      {check && checkers.map((s) => <Threat key={s} from={s} to={check} />)}
       {check && <Ring square={check} material={LIGHTS.check} y={0.01} />}
       {selected && <Mark square={selected} color="#4fd0e6" opacity={0.5} y={0.008} />}
       {targets.map((s) => <Ring key={s} square={s} material={taken.has(s) ? LIGHTS.take : LIGHTS.go} y={0.014} />)}
-      <mesh ref={hover} geometry={plate} renderOrder={1}><meshBasicMaterial color="#4fd0e6" transparent opacity={0.45} depthWrite={false} toneMapped={false} /></mesh>
+      {/* Under a finger the square itself is hidden, so there its light reaches out on every side. */}
+      <mesh ref={hover} geometry={plate} scale={finger ? 1.7 : 1} renderOrder={1}><meshBasicMaterial color="#4fd0e6" transparent opacity={finger ? 0.6 : 0.45} depthWrite={false} toneMapped={false} /></mesh>
     </>
   )
 }

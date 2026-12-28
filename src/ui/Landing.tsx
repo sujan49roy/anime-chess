@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react'
+import '@fontsource/great-vibes/latin-400.css'
+import { useEffect, useRef, useState } from 'react'
+import { hush, play, warm as fetchSounds, whenHeard } from '../audio/engine'
 import { live } from '../scene/stage'
-import { calm } from '../settings'
+import { calm, useSettings } from '../settings'
 import { actions, useStore } from '../store'
 import { useStory } from '../story/progress'
+import { clouds } from '../story/dive'
 import { openStory, warmStory } from '../story/StoryHost'
 import './landing.css'
 
@@ -12,13 +15,18 @@ const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const art = (name: string) => `${import.meta.env.BASE_URL}opening/${name}.webp`
 
-/** The pictures along the road. They come from the scenes before a side is chosen, so they give nothing of the past away. They stand without words; `shows` is only read out by screen readers. */
+/**
+ * Six pictures along the road: two from the story that everyone knows, two from King Edward's past and two from King
+ * Richard's, from daylight into the night. They show a mood and never a secret. Each carries a line to take along;
+ * `shows` is only read out by screen readers. Reaching one makes no sound: the music carries the whole way.
+ */
 const PICTURES = [
-  { art: 'kingdom', shows: 'A white palace above a garden, and two children on a bridge' },
-  { art: 'family', shows: 'A queen and her daughter among dancing sparks' },
-  { art: 'riders', shows: 'Dark riders below a violet moon' },
-  { art: 'nursery', shows: 'A nursery with two beds and a violet portal' },
-  { art: 'crown', shows: 'A knight on a chessboard among the stars, below a crown' },
+  { art: 'family', shows: 'A queen and her daughter among dancing sparks', says: 'Courage is a small light that refuses to go out.' },
+  { art: 'boys', shows: 'Two boys at a chessboard carved into a stone, below a great tree', says: 'Before the crowns, there were two friends and one board.' },
+  { art: 'table', shows: 'Two children and a dark queen at a table with one candle', says: 'One small candle can hold back a whole winter.' },
+  { art: 'letters', shows: 'An old king in white among flying letters', says: 'Even a golden crown casts a shadow.' },
+  { art: 'riders', shows: 'Dark riders below a violet moon', says: 'When the dark rides out, the brave ride to meet it.' },
+  { art: 'bargain', shows: 'A king in black in the snow, in violet light', says: 'Love never dies. Sometimes it puts on armour.' },
 ]
 
 /** A soft storybook cloud: rounded puffs with a blush underneath. */
@@ -66,9 +74,13 @@ const STEP = 0.55
 const PACE = 1.6
 /** Wheel travel that dives into the universe. */
 const DIVE = 520
+/** How many steps before the door the road ends, and how long the way through it takes, in seconds. */
+const THRESHOLD = 0.34, THROUGH = 5.2
+/** The parts of that way, from 0 to 1: the handle turns, the door swings, the dark comes slowly nearer, and clouds rise out of it. */
+const TURNS = 0.08, SWINGS = 0.44, GLIDES = 0.26, CLOUDS = 0.84
 
 function layOut(count: number): Thing[] {
-  const things: Thing[] = [{ kind: 'door', at: count + 2, x: 0, y: -0.19, n: 0 }] // it stands on the road
+  const things: Thing[] = [{ kind: 'door', at: count + 2, x: 0, y: 0.05, n: 0 }] // it stands on the road
   for (let i = 0; i < count; i++) things.push({ kind: 'picture', at: i + 1, x: i % 2 ? 0.13 : -0.13, y: 0.09, n: i })
   for (let i = 0; i < count + 3; i++) {
     const side = i % 2 ? 1 : -1
@@ -78,28 +90,49 @@ function layOut(count: number): Thing[] {
   return things.sort((a, b) => b.at - a.at) // the furthest is drawn first
 }
 
+/** What is beyond the door: a quiet dark, soft as the night, with a few stars that drift towards whoever comes. `near` is how far in they are. */
+function beyond(c: HTMLCanvasElement, t: number, open: number, near: number) {
+  const g = c.getContext('2d')!, W = c.width, H = c.height, x = W / 2, y = H * 0.52
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#0c0820'; g.fillRect(0, 0, W, H)
+  const deep = g.createRadialGradient(x, y, 0, x, y, H * 0.62)
+  deep.addColorStop(0, '#2c1f63'); deep.addColorStop(0.45, '#1a1244'); deep.addColorStop(1, '#0c082000')
+  g.globalAlpha = 0.35 + 0.4 * open * (1 - near); g.fillStyle = deep; g.fillRect(0, 0, W, H)
+  for (let i = 0; i < 70; i++) {
+    const u = (t * 0.035 + near * 0.5 + i * 0.618) % 1, a = i * 2.39996, d = u ** 1.5 * H * 0.66, s = (0.8 + u * 2.2) * (W / 360) * (i % 9 ? 1 : 1.7)
+    g.globalAlpha = Math.sin(u * Math.PI) * (0.5 + 0.5 * open) * (0.6 + 0.4 * Math.sin(t * 1.7 + i * 2)); g.fillStyle = i % 3 === 0 ? '#ffe9b8' : i % 3 === 1 ? '#fff' : '#d5c4ff'
+    g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, s, 0, 7); g.fill()
+  }
+  g.globalAlpha = 1
+}
+
 /**
- * The opening: a chessboard road through the clouds, past pictures from the story, to a door that opens on
- * story mode. Behind it lies a faint comic page of the chess universe; zooming in dives through its middle panel.
+ * The opening: a chessboard road through the clouds, past pictures from the story, to a walnut door that stands alone.
+ * It opens at a press, and the view glides through it into the dark and on through the clouds into the story. Behind it lies a faint comic page of the chess universe; zooming in dives through its middle panel.
  */
 export function Landing() {
   const scroller = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null)
-  const ways = useRef({ story: () => {}, universe: () => {} })
+  const ways = useRef({ story: () => {}, universe: () => {}, open: () => {} })
+  /** Who won the match that the player has just come back from. The road is dark after Black, and golden after White. */
+  const [after] = useState(() => useStory.getState().after)
   const invited = !!actions.invitedTo(), pictures = invited ? [] : PICTURES
   const things = useRef<Thing[]>(null)
   things.current ??= layOut(pictures.length)
-  /** Steps from the greeting until the door is all there is to see. */
-  const steps = pictures.length + 2.3, coarse = matchMedia('(pointer: coarse)').matches
+  /** Steps from the greeting to the threshold. The door is opened by hand. */
+  const steps = pictures.length + 2 - THRESHOLD, coarse = matchMedia('(pointer: coarse)').matches
 
   useEffect(() => {
     const box = scroller.current!, root = stage.current!, all = things.current!
     const one = (q: string) => root.querySelector<HTMLElement>(q)!
     const [hero, hint, end, near, road, comic, real, dusk, night, dark] = ['.hero', '.hint', '.end', '.near', '.road i', '.comic', '.comic .real', '.sky.dusk', '.sky.night', '.dark'].map(one)
     const els = [...root.querySelectorAll<HTMLElement>('.thing')]
-    const last = steps - 1.3 // where the closing words are read
+    const last = steps - 0.5 // from here on the closing words are read
     let frame = 0, before = performance.now(), shown = -1
     let zoom = 0, dive = 0, touched = -1e9, gone = false // how far into the comic page we are, and where the hand wants to be
     let W = 0, H = 0, F = 0, tile = 0
+    let opening = 0, rising = false // when the door was pressed, and whether the clouds beyond it have begun to rise
+    // One piece of music goes with the player all the way (sound.ts); besides that only the door is heard.
+    whenHeard(() => fetchSounds('door-soft', 'flight'))
+    const light = root.querySelector<HTMLCanvasElement>('.beyond')!, leaf = one('.leaf'), lever = one('.lever'), door = one('.thing.door')
 
     const measure = () => {
       W = box.clientWidth; H = box.clientHeight; F = Math.max(W, H) * 0.6; tile = Math.max(W * 0.11, H * 0.09)
@@ -120,10 +153,11 @@ export function Landing() {
     const leave = (story: boolean) => {
       if (gone) return
       gone = true
+      useStory.setState({ after: null })
       if (story && !invited) openStory()
       else { live.direct = !invited; actions.launch() }
     }
-    ways.current = { story: () => leave(true), universe: () => { if (!gone) dive = 1 } }
+    ways.current = { story: () => leave(true), universe: () => { if (!gone) dive = 1 }, open: () => { if (!gone && !opening) { opening = performance.now(); rising = false; play('door-soft', { bus: 'air' }); void warm() } } }
 
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw)
@@ -134,7 +168,7 @@ export function Landing() {
       if (still || shown < 0) shown = goal
       else { const pull = (goal - shown) * (1 - Math.exp(-dt * 7)), most = PACE * dt; shown += Math.max(-most * 2, Math.min(most, pull)) }
       // The walk slows down in front of every picture, and goes straight on through the door.
-      const whole = Math.floor(shown), part = shown - whole, u = whole > last ? shown : whole + mix(part, ease(part), 0.8)
+      const whole = Math.floor(shown), part = shown - whole, through = opening ? clamp((now - opening) / (still ? 300 : THROUGH * 1000)) : 0, u = (whole >= pictures.length + 1 ? shown : whole + mix(part, ease(part), 0.8)) + ease(span(through, GLIDES, 1)) * (THRESHOLD + 0.34)
       const w = Math.max(u, mix(0.25, 1, u)) // the first picture is already near enough to be curious about
       const t = still ? 0 : now / 1000
 
@@ -150,10 +184,19 @@ export function Landing() {
 
       dusk.style.opacity = String(span(w, last * 0.28, last * 0.5))
       night.style.opacity = String(span(w, last * 0.63, last))
-      dark.style.opacity = String(span(shown, steps - 0.22, steps - 0.05))
+      dark.style.opacity = String(span(through, 0.74, 0.88))
       show(hero, 1 - span(u, 0.12, 0.5), -u * H * 0.25)
       show(hint, 1 - span(u, 0.04, 0.25), 0)
-      show(end, span(w, last - 0.3, last - 0.05) * (1 - span(w, last + 0.35, last + 0.75)), (1 - ease(span(w, last - 0.3, last))) * 40)
+      show(end, span(w, last - 0.05, last + 0.3) * (1 - span(through, 0, 0.12)), (1 - ease(span(w, last - 0.05, last + 0.3))) * 40)
+      if (w > last - 1.6) {
+        const swing = ease(span(through, TURNS, SWINGS))
+        beyond(light, still ? 3 : t, swing, span(through, GLIDES, 1))
+        // Hinged on the right, it opens away from whoever stands before it.
+        leaf.style.transform = `rotateY(${-86 * swing}deg)`
+        // The handle goes down before the door moves, and springs back once it is open.
+        lever.style.rotate = `${34 * ease(span(through, 0, TURNS * 0.9)) * (1 - ease(span(through, 0.2, 0.28)))}deg`
+        door.style.pointerEvents = w > last && !opening ? 'auto' : 'none'
+      }
 
       const ground = (1 - SKYLINE) * H, gone2 = (w * GAP * F) % (tile * 2)
       road.style.transform = `translate3d(0, ${ground}px, ${gone2}px) rotateX(-90deg) scale(2)`
@@ -170,7 +213,8 @@ export function Landing() {
         el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${s}) rotate(${picture ? Math.sign(o.x) * 1.6 + sway * 0.3 : o.kind === 'lantern' ? sway * 3 : 0}deg)`
       })
       if (w > 1) void warm()
-      if (shown > steps - 0.03) leave(true)
+      if (through > CLOUDS && !rising && !invited) { rising = true; void clouds(true) }
+      if (opening ? through >= 1 : invited && shown > steps - 0.03) leave(!invited)
     }
     let warmed = false
     const warm = () => { if (!warmed && !invited) { warmed = true; warmStory() } }
@@ -179,9 +223,9 @@ export function Landing() {
 
     // Back from the story, a few steps before the door.
     const back = useStory.subscribe((s, was) => {
-      if (s.open || !was.open || useStore.getState().leaving) return
-      gone = false; shown = last
-      box.scrollTop = (last / steps) * (box.scrollHeight - box.clientHeight)
+      if (s.open || was.open !== 'story' || useStore.getState().leaving) return
+      gone = false; opening = 0; shown = steps
+      box.scrollTop = box.scrollHeight - box.clientHeight
       box.focus({ preventScroll: true })
     })
 
@@ -226,6 +270,13 @@ export function Landing() {
     return () => { cancelAnimationFrame(frame); sizes.disconnect(); back() }
   }, [])
 
+  // The Black King's laughter follows the player out, and dies away.
+  useEffect(() => {
+    if (after !== 'b' || !useSettings.getState().sound) return
+    whenHeard(() => play('laugh', { gain: 0.9 }))
+    return () => hush((n) => n === 'laugh')
+  }, [after])
+
   return (
     <div className="landing" ref={scroller} tabIndex={-1}>
       <nav className="ways" aria-label="Ways in">
@@ -242,19 +293,28 @@ export function Landing() {
               {things.current.map((o) => {
                 if (o.kind === 'cloud') return <div key={`c${o.n}`} className="thing cloud"><Cloud seed={o.n} /></div>
                 if (o.kind === 'lantern') return <div key={`l${o.n}`} className="thing lantern"><Lantern /></div>
-                if (o.kind === 'door') return <div key="door" className="thing door" />
+                if (o.kind === 'door') return (
+                  <button key="door" className="thing door" aria-label="Open the door and go into the story" onClick={() => ways.current.open()}>
+                    <i className="glow" /><canvas className="beyond" width="360" height="702" />
+                    <i className="leaf" style={{ backgroundImage: `linear-gradient(90deg, #1a0a0657, #1a0a0600 5%, #1a0a0600 93%, #1a0a0657), linear-gradient(160deg, #ffe9c42b, #fff0 42%, #1a0a0633), url(${art('leaf')})` }}><i className="lever" style={{ backgroundImage: `url(${art('lever')})` }} /></i>
+                    <i className="frame" /><i className="hinge up" /><i className="hinge down" /><i className="step" />
+                  </button>
+                )
                 const p = PICTURES[o.n]
-                return <figure key={p.art} className="thing picture"><img src={art(p.art)} alt={p.shows} decoding="async" /></figure>
+                return <figure key={p.art} className="thing picture"><img src={art(p.art)} srcSet={`${art(`${p.art}-s`)} 640w, ${art(p.art)} 1200w`} sizes="(max-aspect-ratio: 9/10) 88vw, min(58vw, 90vh)" alt={p.shows} decoding="async" /><figcaption>{p.says}</figcaption></figure>
               })}
             </div>
             <header className="hero words">
               <h1>Come forward, <span>storywalker</span></h1>
             </header>
-            <div className="hint words"><p>{invited ? 'Your friend is in the arena. Keep scrolling to join them.' : coarse ? 'Swipe up for the story. Pinch out to play.' : 'Scroll down for the story. Scroll up to play.'}</p></div>
+            <div className="hint words"><p>{invited ? 'Your friend is in the arena. Keep scrolling to join them.' : coarse ? 'Swipe up for the story.' : 'Scroll down for the story. Scroll up to play.'}</p>
+              {/* A pinch still works, but nobody should have to find it. */}
+              {coarse && <button className="gold play" onClick={() => ways.current.universe()}>{invited ? 'Join the match' : 'Play chess'}</button>}</div>
             <div className="end words">
-              {!invited && <h2>Let’s visit <button onClick={() => ways.current.story()}>the story</button> or <button onClick={() => ways.current.universe()}>the universe</button></h2>}
+              {!invited && <><h2>Good luck, warrior</h2><p>{coarse ? 'Tap the door to open it.' : 'Click the door to open it.'}</p></>}
             </div>
           </div>
+          {after && <i className={`felt felt-${after}`} />}
           <i className="dark" />
         </div>
       </div>

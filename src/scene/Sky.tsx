@@ -7,7 +7,7 @@ import { isSmall, live } from './stage'
 
 /** Which way the sun and the eclipsed moon stand, low enough to show over the open ends of the arena. */
 export const SUN = new THREE.Vector3(-0.38, -0.19, 1).normalize()
-export const MOON = new THREE.Vector3(0.38, -0.19, -1).normalize()
+export const MOON = new THREE.Vector3(0.21, -0.12, -1).normalize()
 
 /** Shared by everything that shows how the battle of the skies is going. */
 export const heavens = {
@@ -80,20 +80,27 @@ void main(){
     c = mix(vec3(.93, .80, .80), vec3(.60, .64, .87), smoothstep(-.1, .8, d.y + (warp.x - .5) * .5));
     c = mix(c, vec3(.95, .70, .78), smoothstep(.48, .66, warp.y) * .45);
     c = mix(c, vec3(1., .90, .72), pow(toLamp, 3.) * .75);
+    c = mix(c, vec3(.78, .60, .84), exp(-pow(dot(d, normalize(vec3(-.45, .74, .28))) - .34 + (warp.z - .5) * .8, 2.) * 14.) * smoothstep(.36, .7, fbm(d * 4.7 + warp * 2.)) * .42);
     c += stars(d, 60., .972, vec3(.4)) * (1. - pow(toLamp, 2.));
     vec3 shade = mix(vec3(.73, .62, .78), vec3(.88, .68, .68), pow(toLamp, 2.)), glow = mix(vec3(1., .89, .84), vec3(1., .95, .84), warp.z);
     c = mix(c, mix(shade * 1.06, glow, smoothstep(.22, .72, back.y)) + vec3(.12, .08, .02) * edgeB, mb * .85);
     c = mix(c, mix(shade * .96, glow * 1.02, smoothstep(.25, .75, front.y)) + vec3(.16, .10, .02) * edgeF * (.4 + toLamp), mf * .95);
   } else {
-    // A violet night, with crimson burning through the storm.
+    // A violet night, with rose glowing through the storm: the quiet complement of the gold across from it.
     float a = fbm(q * 1.2 + warp * 2.4), ember = smoothstep(.46, .66, warp.y);
     c = mix(vec3(.050, .026, .105), vec3(.17, .065, .27), smoothstep(.38, .62, a));
-    c = mix(c, vec3(.34, .07, .20), smoothstep(.52, .70, warp.x * .5 + a * .5) * .6);
+    c = mix(c, vec3(.20, .08, .28), smoothstep(.52, .70, warp.x * .5 + a * .5) * .6);
+    // Lit gas and lanes of dust, along one crooked band that crosses only part of the sky.
+    vec3 pole = normalize(vec3(.52, .70, -.22)); float lane = dot(d, pole) - .16 + (warp.y - .5) * .75, band = exp(-lane * lane * 16.) * smoothstep(-.75, .35, d.x + warp.z * .5), knot = fbm(d * 5.3 + warp * 3.);
+    c += mix(vec3(.46, .10, .40), vec3(.10, .30, .46), smoothstep(.35, .62, warp.x)) * band * smoothstep(.34, .72, knot) * .85;
+    c += vec3(.62, .30, .20) * exp(-pow(length(d - normalize(vec3(-.55, .52, -.62))) * 3.4, 2.)) * smoothstep(.38, .74, fbm(d * 7. - warp * 2.)) * .7;
+    c *= 1. - .55 * smoothstep(.50, .66, fbm(d * 6.1 + 40.)) * band;
+    c += stars(d, 140., .965 - .05 * band, vec3(.75, .68, .85)) * (.25 + band);
     c += (stars(d, 80., .95, vec3(.75, .7, .9)) + stars(d, 36., .972, vec3(1., .85, .9))) * (1. - smoothstep(.45, .6, a) * .7);
-    vec3 shade = vec3(.055, .024, .092), glow = mix(vec3(.36, .17, .46), vec3(.74, .15, .22), ember);
+    vec3 shade = vec3(.055, .024, .092), glow = mix(vec3(.30, .19, .50), vec3(.52, .24, .46), ember);
     c = mix(c, mix(shade, glow * .78, smoothstep(.36, .92, back.y)) + glow * .16 * edgeB, mb * .88);
     c = mix(c, mix(shade * .8, glow, smoothstep(.40, .95, front.y)) + glow * .24 * edgeF, mf * .92);
-    c += vec3(.55, .12, .10) * pow(toLamp, 6.) * .35;
+    c += vec3(.42, .20, .30) * pow(toLamp, 6.) * .35;
   }
   // The ragged border between the two skies travels in the alpha channel.
   gl_FragColor = vec4(c, clamp(fbm(q * 1.6 + warp) , 0., 1.));
@@ -109,7 +116,8 @@ void main(){
   vec3 d = normalize(vDir);
   vec4 l = textureCube(light, turn(d, time * .004)), n = textureCube(night, turn(d, -time * .006));
   float ragged = (l.a - .5) * .75 + (n.a - .5) * .5;
-  float e = d.z + ragged + push * .42;
+  // The border leans and wanders; neither side holds exactly half.
+  float e = d.z + ragged + push * .42 + .13 * d.x + .10 * sin(d.x * 4.1 + d.y * 2.3 + 1.) - .10 * d.y;
   float m = smoothstep(-.16, .16, e);
 
   float s = acos(clamp(dot(d, sun), -1., 1.));
@@ -123,7 +131,7 @@ void main(){
   // Lightning lights the clouds around it, never the whole sky at once.
   float lit = bolt * exp(-acos(clamp(dot(d, struck), -1., 1.)) * 2.4);
   vec3 dusk = n.rgb * (1. + lit * 1.9) + vec3(.20, .13, .34) * lit * n.a;
-  dusk += vec3(.95, .16, .08) * exp(-max(o - .1, 0.) * 7.) * .7;
+  dusk += vec3(.80, .34, .30) * exp(-max(o - .1, 0.) * 7.) * .55;
   float disc = smoothstep(.118, .112, o);
   // The shadow has almost covered the moon, leaving a burning rim.
   float shade = length(d - normalize(moon + vec3(.012, .009, 0.)));

@@ -14,8 +14,8 @@ const DIST = fileURLToPath(new URL('../dist', import.meta.url))
 const PORT = Number(process.env.PORT ?? 8787)
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.glb': 'model/gltf-binary', '.json': 'application/json',
+  '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.glb': 'model/gltf-binary', '.json': 'application/json', '.mp3': 'audio/mpeg',
 }
 const SQUEEZE = new Set(['.html', '.js', '.css', '.svg', '.json', '.glb'])
 const brotli = promisify(brotliCompress)

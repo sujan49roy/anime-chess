@@ -1,8 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useStore } from '../store'
-import { live } from './stage'
+
+/** When the bank starts to thin out, and when nothing of it is left, in seconds of the flight. */
+const THIN = 2.4, GONE = 4.2
 
 /** The bank of cloud between the opening and the arena. The camera flies out through it once, then it is gone. */
 export function Veil() {
@@ -30,15 +32,19 @@ export function Veil() {
     }
     return group
   }, [])
-  useFrame(({ camera }) => {
+  /** Seconds since the flight began. The bank goes by this alone, also when a hand stops the flight or effects are reduced. */
+  const out = useRef(0)
+  useFrame(({ camera }, delta) => {
     const { phase } = useStore.getState()
     if (!clouds.visible) return
+    if (phase !== 'landing') out.current += Math.min(delta, 0.25)
+    const left = 1 - THREE.MathUtils.smoothstep(out.current, THIN, GONE)
     for (const s of clouds.children as THREE.Sprite[]) {
       // Thins out as the camera passes, so no cloud ever pops.
-      s.material.opacity = THREE.MathUtils.smoothstep(s.position.distanceTo(camera.position), 4, 24)
+      s.material.opacity = THREE.MathUtils.smoothstep(s.position.distanceTo(camera.position), 4, 24) * left
       s.material.rotation += 0.0006
     }
-    if (phase !== 'landing' && (camera.position.length() < 74 || live.idle)) clouds.visible = false
+    if (phase !== 'landing' && (camera.position.length() < 74 || left <= 0)) clouds.visible = false
   })
   return <primitive object={clouds} />
 }

@@ -1,10 +1,14 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import type { Color, PieceSymbol } from '../game/rules'
-import { calm } from '../settings'
+import type { Color, PieceSymbol, Square } from '../game/rules'
+import { calm, useSettings } from '../settings'
 import { useStore } from '../store'
-import { Animator } from './animator'
+import { setFar } from './far'
+import { Animator, EVEN } from './animator'
+import { AFRAID } from './drama'
+import { loadCharacter } from './court'
+import { afterBoard } from './gltf'
 import { GOLD, type Models } from './models'
 import { Particles } from './particles'
 import { facing, live, squareToWorld } from './stage'
@@ -44,6 +48,15 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
     return [type, made.current.get(form)!]
   })), [forms, models, particles])
   const spirit = useSpirit(models)
+  const { gl, scene, camera } = useThree()
+  // Both kings get the faces they are afraid with, made ready before anyone needs them.
+  useEffect(() => {
+    const kings = living.k as Record<Color, Walker[]> | undefined
+    if (!kings) return
+    void afterBoard.then(() => Promise.all((['w', 'b'] as const).map((c) => loadCharacter(`${c}king`).then((model) => {
+      for (const king of kings[c]) gl.compileAsync(king.know(model), camera, scene).catch(() => {})
+    }).catch((e) => console.warn('A king has to do without his true face.', e)))))
+  }, [living, gl, scene, camera])
   animator.living = living
   const pieces = useStore((s) => s.pieces)
   // A promoting pawn keeps its look until it arrives.
@@ -66,19 +79,43 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
         return p.square ? o.visible && o.position.distanceTo(squareToWorld(p.square)) < 1e-6 : !o.visible
       }),
     })
-    let ending: ReturnType<typeof setTimeout>
-    const stop = useStore.subscribe((s) => s.move, ({ event, dropped }) => {
+    /** The check that everyone on the board has seen by now. */
+    let danger = false
+    /** The king who is checkmated is still afraid, and those around him with him. */
+    let dying = false
+    const feel = () => {
+      const { check, checkers, selected, targets, pieces, result } = useStore.getState(), on = (s: Square) => pieces.find((p) => p.square === s), at = (s: Square) => squareToWorld(s)
+      const marked = new Set(selected ? targets.flatMap((t) => on(t)?.id ?? []) : []), king = check && danger && (!result || dying) ? on(check) : null, winner = result?.by === 'checkmate' && danger && !dying ? result.winner : null
+      animator.mood = calm() || (!king && !marked.size && !winner) ? EVEN : { king: king ? { id: king.id, at: at(check!) } : null, threats: king ? checkers.map((s) => ({ id: on(s)!.id, at: at(s) })) : [], marked, by: selected && at(selected), winner }
+    }
+    const stop = useStore.subscribe((s) => s.move, ({ event, dropped, seq }) => {
+      danger = dying = false
       if (!event) return place()
       animator.play(event, dropped)
-      const { check, result } = useStore.getState()
-      if (calm() || (!check && !result)) return
-      clearTimeout(ending)
-      ending = setTimeout(() => {
-        if (result?.by === 'checkmate') particles.checkmate()
-        else if (check) { const v = squareToWorld(check); particles.check(v.x, v.z) }
-      }, live.lands * 1000 + 200)
+      feel()
+      const { check, checkers, result, pieces } = useStore.getState()
+      if (!check && !result) return
+      const still = () => useStore.getState().move.seq === seq
+      if (result?.by === 'checkmate') {
+        const king = (c: Color) => pieces.find((p) => p.type === 'k' && p.color === c)!.id, loser = king(result.winner === 'w' ? 'b' : 'w'), threat = squareToWorld(checkers[0])
+        if (calm()) {
+          live.settled += Animator.QUIET * 1000
+          return animator.after(live.lands + 0.2, () => { if (still()) animator.quietly(loser, threat) })
+        }
+        live.settled += Animator.LAST * 1000
+        animator.after(live.lands, () => { if (still()) { danger = dying = true; feel(); animator.finale(king(result.winner!), loser, threat) } })
+        animator.after(live.lands + AFRAID, () => { if (still()) { danger = false; feel() } })
+        animator.after(live.lands + Animator.LAST, () => { if (still()) { danger = true; dying = false; feel(); particles.checkmate() } })
+      } else if (check && !calm()) animator.after(live.lands + 0.25, () => {
+        if (!still()) return
+        const v = squareToWorld(check), king = pieces.find((p) => p.square === check)!
+        danger = true; feel()
+        particles.check(v.x, v.z); live.hear('afraid', v)
+        animator.fear(king.id, squareToWorld(checkers[0]))
+      })
     })
-    return () => { stop(); clearTimeout(ending) }
+    const chosen = useStore.subscribe((s) => s.selected, feel), eased = useSettings.subscribe((s, was) => { if (s.calm !== was.calm) { danger = false; place() } })
+    return () => { stop(); chosen(); eased() }
   }, [animator, particles, ids])
 
   useEffect(() => { live.shadowsDirty = true }, [models, types])
@@ -86,7 +123,11 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
   useFrame(({ camera, size, gl }, passed) => {
     // Tests can slow time down to look at one moment.
     const { __pace } = window as unknown as { __pace?: (delta: number) => number }, delta = import.meta.env.DEV && __pace ? __pace(passed) : passed
+    if (useStore.getState().paused) return // a picture may still be drawn, when the window changes its size
     animator.update(Math.min(delta, 0.25))
+    // From out in the sky the pieces are a few dots high, and a fraction of their faces is enough.
+    const small = camera.position.length() > 62
+    for (const { object } of animator.actors.values()) for (const m of object.children) setFar(m as THREE.Mesh, small, 40)
     // The carried piece follows the pointer; when let go without a move it returns home.
     if (live.dragging && !animator.waiting(live.dragging)) {
       const s = useStore.getState(), p = s.pieces.find((x) => x.id === live.dragging), alive = !!p?.square && animator.rides(p.id, p.type), o = animator.actors.get(live.dragging)?.object
@@ -109,6 +150,7 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
       if (p && !animator.moving(id) && !waiting) animator.home(p)
     }
     const fov = (camera as THREE.PerspectiveCamera).fov
+    particles.power.update(Math.min(delta, 0.1), camera.position)
     particles.update(delta, (size.height * gl.getPixelRatio()) / (2 * Math.tan((fov * Math.PI) / 360)))
   })
 
@@ -127,6 +169,7 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
       <primitive object={spirit.group} />
       <primitive object={particles.points} />
       <primitive object={particles.shards} />
+      <primitive object={particles.power.group} />
     </>
   )
 }

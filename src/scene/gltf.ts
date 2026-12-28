@@ -1,13 +1,17 @@
-import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { pictures } from './bitmaps'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 
-/** Decodes textures through <img>, which also works on hosts whose security policy blocks fetching blob: links. */
+/** Settles once the board and its pieces are here: whatever only adorns the sky is asked for after them. */
+let boardIsHere = () => {}
+export const afterBoard = new Promise<void>((done) => { boardIsHere = done })
+export const boardHere = () => boardIsHere()
+
 function gltf() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   loader.register((parser) => {
-    parser.textureLoader = new THREE.TextureLoader(parser.options.manager)
-    return { name: 'img-textures' }
+    parser.textureLoader = pictures
+    return { name: 'pictures' }
   })
   return loader
 }

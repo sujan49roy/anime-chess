@@ -1,0 +1,283 @@
+Every recording in this folder is CC0 1.0 (public domain): free to use, also in a game that is sold, with no credit needed.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Each file here is a row of MP3s, one behind the other; src/audio/book.json says where each begins. scripts/sounds.py makes them,
+and scripts/sounds/recipes.py says how each sound was built from the recordings below, together with tones and noise made by the script itself.
+The music (src/audio/pieces.ts) was written for this game and recorded from the instruments below (scripts/music.mjs).
+
+The recordings were taken from three npm packages:
+  game-sound-effects 0.2.6 (CC0), sfxbrew 0.5.0 (its recordings CC0), @fastmotion/sfx 0.7.0 (SFX Kit by Wyzowl, CC0)
+
+== Kenney (kenney.nl): Impact Sounds, RPG Audio, Interface Sounds, Sci-Fi Sounds, by way of game-sound-effects
+- impact-sounds/footstep_carpet: Kenney
+    in shoe
+- impact-sounds/footstep_concrete: Kenney
+    in bed-square
+- impact-sounds/footstep_snow: Kenney
+    in bed-feast, bootsnow, hoofsnow, setdown, wagonsup
+- impact-sounds/footstep_wood: Kenney
+    in bootwood, tread
+- impact-sounds/impactBell_heavy: Kenney
+    in crowndrop
+- impact-sounds/impactGeneric_light: Kenney
+    in tick
+- impact-sounds/impactGlass_heavy: Kenney
+    in blow-q, cagebreak, die-q
+- impact-sounds/impactGlass_light: Kenney
+    in cage
+- impact-sounds/impactGlass_medium: Kenney
+    in shatter
+- impact-sounds/impactMetal_light: Kenney
+    in alarm, tremble
+- impact-sounds/impactMetal_heavy: Kenney
+    in duel-steel, steel
+- impact-sounds/impactMining: Kenney
+    in bed-hills, blow-n, blow-r, castle, die-r, earthquake, hoof, hoofland, knees, quake, rockfall, roll, rollstop, stomp, stonehit, wake-r
+- impact-sounds/impactPlate_heavy: Kenney
+    in rollstop, shatter, stonehit
+- impact-sounds/impactPlate_light: Kenney
+    in alive, fold, form, lift, pic-1, place, seat, tread, tremble, wake-b, wake-k, wake-n, wake-p, wake-q, wake-r
+- impact-sounds/impactPlate_medium: Kenney
+    in castle, knees
+- impact-sounds/impactPunch_heavy: Kenney
+    in blow-p
+- impact-sounds/impactSoft_heavy: Kenney
+    in bed-war, die-n, die-p, fallsoft, hoofsnow, hoofsoft, horsedies, pic-3
+- impact-sounds/impactSoft_medium: Kenney
+    in kneel, seat, setdown
+- impact-sounds/impactTin_medium: Kenney
+    in boot, die-k, die-n, die-p, fallsoft, gasp, horsedies, knees, stomp, tremble, wagonsup, wake-k
+- impact-sounds/impactWood_heavy: Kenney
+    in doors, seal, shieldhit
+- impact-sounds/impactWood_light: Kenney
+    in bed-room, bowl, die-b, door-soft, drawer, pic-1, pieceset, practice, shutter, tick
+- impact-sounds/impactWood_medium: Kenney
+    in cart, door-soft, hammer, hoof, pieceset, place, practice, shutter
+- interface-sounds/glass: Kenney
+    in bed-prison, stone
+- interface-sounds/scratch: Kenney
+    in slide
+- rpg-audio/beltHandle: Kenney
+    in boot, die-k, die-n, die-p, fallsoft, gasp, horsedies, knees, stomp, wagonsup, wake-k
+- rpg-audio/cloth: Kenney
+    in appear, banner, cloth, die-b, kneel, vanish, wake-q
+- rpg-audio/clothBelt: Kenney
+    in wake-p
+- rpg-audio/creak: Kenney
+    in cart, door, door-soft, doors, drawer, shutter
+- rpg-audio/doorOpen: Kenney
+    in door
+- rpg-audio/drawKnife: Kenney
+    in wagonsup, wake-k, wake-p
+- rpg-audio/dropLeather: Kenney
+    in fallsoft, horsedies
+- rpg-audio/footstep: Kenney
+    in hoof
+- rpg-audio/handleSmallLeather: Kenney
+    in wake-n
+- rpg-audio/knifeSlice: Kenney
+    in blow-p
+- rpg-audio/metalClick: Kenney
+    in door-soft, drawer, lantern
+- rpg-audio/metalLatch: Kenney
+    in door-soft, doors, drawer, lantern, shutter
+- sci-fi-sounds/explosionCrunch: Kenney
+    in blast, blow-r
+- sci-fi-sounds/lowFrequency_explosion: Kenney
+    in bed-war, blast
+
+== Authors on OpenGameArt (opengameart.org), by way of game-sound-effects; after the colon, the collection and file it comes from
+- bird-1: zuujis-cc0/opengameart-sound-effect-11/forest-bird-sounds/forest_birds/Forest Birds/Forest Birds 2.wav
+    in bed-garden
+- bird-2: zuujis-cc0/opengameart-sound-effect-11/forest-bird-sounds/forest_birds/Forest Birds/Forest Birds 4.wav
+    in bed-river
+- bird-3: zuujis-cc0/opengameart-sound-effect-11/forest-bird-sounds/forest_birds/Forest Birds/Forest Birds 5.wav
+    in bed-hills
+- bird-4: zuujis-cc0/opengameart-sound-effect-11/forest-bird-sounds/forest_birds/Forest Birds/Forest Birds 6.wav
+    in bed-road, bed-square
+- bird-5: zuujis-cc0/opengameart-sound-effect-11/bird-chirping-sounds/birdchirping071414.wav
+    in bed-garden
+- breath-1: zuujis-cc0/opengameart-sound-effect-10/80-cc0-creature-sfx/80-CC0-creature-SFX_0/breath.ogg
+    in die-n, horsedies, neigh, snort, wake-n
+- breath-3: zuujis-cc0/opengameart-sound-effect-10/breathing-tired/breathing tired.wav
+    in despair
+- campfire-1: zuujis-cc0/opengameart-sound-effect-9/fireplace-sound-loop/fire.wav
+    in bed-feast, bed-hearth, pic-4
+- campfire-2: zuujis-cc0/opengameart-sound-effect-11/fire-crackling/fire-1_0.ogg
+    in dragon-fire, fireout
+- chain-3: zuujis-cc0/opengameart-sound-effect-10/80-cc0-rpg-sfx/80-CC0-RPG-SFX_0/chain_03.ogg
+    in boot, die-k, die-n, die-p, fallsoft, gasp, horsedies, knees, stomp, tremble, wagonsup, wake-k
+- clang-1: zuujis-cc0/opengameart-sound-effect-11/metal-clang-sounds/clangs/clang - Marker #2.wav
+    in titan-blow
+- clang-2: zuujis-cc0/opengameart-sound-effect-11/metal-clang-sounds/clangs/clang - Marker #3.wav
+    in titan-blow
+- crickets-2: zuujis-cc0/opengameart-sound-effect-11/cricket-sounds/cricketsounds090613.wav
+    in bed-dusk, bed-night
+- crickets-4: zuujis-cc0/opengameart-sound-effect-12/swamp-environment-audio/swamp_sounds/cricket_2.ogg
+    in bed-night
+- crow-1: zuujis-cc0/opengameart-sound-effect-10/crow-caw/crow_caw.wav
+    in crow
+- dishes-1: zuujis-cc0/opengameart-sound-effect-11/cutlery-sounds/drop_cutlery_01.ogg
+    in die-p
+- forest-1: zuujis-cc0/opengameart-sound-effect-10/ambient-bird-sounds/birds-isaiah658_0.ogg
+    in bed-garden, bed-river, bed-road, bed-square
+- ground_slam-1: zuujis-cc0/opengameart-sound-effect-10/100-cc0-sfx/100-CC0-SFX_0/slam_03.ogg
+    in birth, blow-b, blow-k, blow-n, blow-p, blow-q, blow-r, die-k, earthquake, hoofland, stomp
+- ground_slam-2: zuujis-cc0/opengameart-sound-effect-10/100-cc0-sfx/100-CC0-SFX_0/slam_07.ogg
+    in die-n, horsedies, stomp
+- ground_slam-3: zuujis-cc0/opengameart-sound-effect-10/100-cc0-sfx/100-CC0-SFX_0/slam_04.ogg
+    in die-p, stomp
+- ground_slam-4: zuujis-cc0/opengameart-sound-effect-10/100-cc0-sfx/100-CC0-SFX_0/slam_02.ogg
+    in quake
+- ground_slam-5: zuujis-cc0/opengameart-sound-effect-10/100-cc0-sfx/100-CC0-SFX_0/slam_01.ogg
+    in quake
+- heartbeat-2: zuujis-cc0/opengameart-sound-effect-11/heartbeat-sounds/heartbeat_slow_0.wav
+    in heart
+- horse-1: zuujis-cc0/opengameart-sound-effect-8/baby-animals-sounds-pack/baby-animals_0/Whinny.ogg
+    in die-n, horsedies, neigh, pic-3
+- ice-1: zuujis-cc0/opengameart-sound-effect/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Ice Spell Impact 3_s06.wav
+    in icegate, spellhit
+- ice-2: zuujis-cc0/opengameart-sound-effect/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Ice Spell Impact 1_s06.wav
+    in icegate, spellhit
+- ice-3: zuujis-cc0/opengameart-sound-effect/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Ice Spell Impact 4_s06.wav
+    in spellhit
+- ice-4: zuujis-cc0/opengameart-sound-effect/150-combat-sound-effects/150gameeffectsounds/04_magic_spells/Ice Spell Impact 5_s06.wav
+    in spellhit
+- portal-2: zuujis-cc0/opengameart-sound-effect-10/sfx-the-ultimate-2017-16-bit-mini-pack/SFX- The Ultimate 2017 16 bit Mini pack/SFX- The Ultimate 2017 16 bit Mini pack/Teleport/Ogg/Teleport__002.ogg
+    in portal
+- rain-1: zuujis-cc0/opengameart-sound-effect-8/amb-rain-loop-1/amb_rain_loop_1.ogg
+    in bed-rain
+- rain-2: zuujis-cc0/opengameart-sound-effect-8/rain-on-window-loop/rain_on_window_loop.wav
+    in bed-rain
+- roar-1: zuujis-cc0/opengameart-sound-effect-11/monster-or-beast-sounds/monsters_or_beasts/Monsters or Beasts/Beast Growl 2.wav
+    in dragon-dark
+- roar-2: zuujis-cc0/opengameart-sound-effect-11/monster-or-beast-sounds/monsters_or_beasts/Monsters or Beasts/Beast Growl 3.wav
+    in dragon-dark
+- roar-3: zuujis-cc0/opengameart-sound-effect-11/monster-or-beast-sounds/monsters_or_beasts/Monsters or Beasts/Beast Growl 5.wav
+    in dragon-dark
+- roar-4: zuujis-cc0/opengameart-sound-effect-10/80-cc0-creture-sfx-2/80-CC0-creature-sfx-2/roar_06.ogg
+    in dragon-gold
+- roar-5: zuujis-cc0/opengameart-sound-effect-10/80-cc0-rpg-sfx/80-CC0-RPG-SFX_0/creature_roar_03.ogg
+    in dragon-gold
+- thunder-1: zuujis-cc0/opengameart-sound-effect-9/100-cc0-sfx-2/sfx_100_v2/sfx100v2_thunder_01.ogg
+    in bolt, thunder, titan-blow
+- twig_snap-1: zuujis-cc0/opengameart-sound-effect-11/fantasy-sound-effects-tinysized-sfx/tinysized/sfx-cc0/wood-twigs-break-01.wav
+    in bread
+- water_flow-2: zuujis-cc0/opengameart-sound-effect-9/100-cc0-sfx-2/sfx_100_v2/sfx100v2_loop_water_02.ogg
+    in bed-falls
+- water_flow-3: zuujis-cc0/opengameart-sound-effect-10/40-cc0-water-splash-slime-sfx/water-splash-slime-sfx/loop_water_02.ogg
+    in bed-falls
+- wind-1: zuujis-cc0/opengameart-sound-effect-11/wind/wind/wind/Wind2.ogg
+    in snowrush
+- wind-3: zuujis-cc0/opengameart-sound-effect-11/wind/wind/wind/Wind3.ogg
+    in blow-q, gust, swing-wind, titan-draw, pic-5
+- wind-4: zuujis-cc0/opengameart-sound-effect-12/wind1/wind2.wav
+    in bed-cave, bed-dusk, bed-garden, bed-grief, bed-hearth, bed-hills, bed-night, bed-road, bed-room, bed-sky, bed-snow, bed-square
+- wing_flap-1: zuujis-cc0/opengameart-sound-effect-9/dragon-flap-0/dragonflap.wav
+    in wings
+- wing_flap-2: zuujis-cc0/opengameart-sound-effect-6/various-sound-effects-0/snd_flap.wav
+    in banner, bed-square, doves, leap
+
+== Authors on Freesound (freesound.org), by way of game-sound-effects; after the colon, the collection and file it comes from
+- drip-2: fsd50k/dev/259499.wav
+    in bed-cave
+- drip-3: fsd50k/dev/433887.wav
+    in bed-cave
+- drip-4: fsd50k/dev/269343.wav
+    in teardrop
+- gate-2: fsd50k/dev/399449.wav
+    in doors
+- gate-3: fsd50k/dev/399453.wav
+    in castle, die-r, icegate, roll, wake-r
+- gasp-1: fsd50k/eval/341908.wav, by bacruz666, CC0 1.0 <https://freesound.org/s/341908/>
+    in gasp
+- owl-1: fsd50k/eval/415153.wav
+    in bed-night
+- porcelain-1: fsd50k/dev/322404.wav
+    in shatter
+- porcelain-2: fsd50k/dev/322406.wav
+    in alive, shatter, wake-b, wake-k, wake-n, wake-p, wake-q, wake-r
+- porcelain-3: fsd50k/dev/51161.wav
+    in die-q, shatter
+- porcelain-4: fsd50k/dev/377044.wav
+    in shatter
+- tambourine-2: fsd50k/dev/375715.wav
+    in bed-feast
+- wolf_howl-1: fsd50k/dev/378334.wav
+    in howl
+
+== Recordists on Freesound, and VSCO 2 Community Edition by Versilian Studios (Sam Gossner), by way of sfxbrew
+- drum-center-loud.mp3: Chinese Bass Drum Dagu - Center Stroke on Drumhead - Loud <https://freesound.org/people/sazanami12/sounds/856549/>; sazanami12; CC0
+    in blow-k, duel-steel, the music
+- drum-center-soft.mp3: Chinese Bass Drum Dagu - Center Stroke on Drumhead - Soft <https://freesound.org/people/sazanami12/sounds/856550/>; sazanami12; CC0
+    in bed-feast, bed-war
+- drum-edge-loud.mp3: Chinese Bass Drum Dagu - Edge Stroke on Drumhead - Loud <https://freesound.org/people/sazanami12/sounds/856551/>; sazanami12; CC0
+    in bed-feast, the music
+- lightning-1.mp3: Closeup Thunder Strike 01 <https://freesound.org/people/loganzsound/sounds/840628/>; loganzsound; CC0
+    in bolt, earthquake, hoofland, thunder, titan-blow, zap
+- lightning-2.mp3: Lightning Strike <https://freesound.org/people/Turrus/sounds/242048/>; Turrus; CC0
+    in blow-n, bolt, thunder, titan-blow
+- gong-1.mp3: gong hit loud close.wav <https://freesound.org/people/thma/sounds/245878/>; thma; CC0
+    in arrive, birth, blow-k, die-k, duel-steel, pic-5, silence, the music, titan-blow, wake-k, tunnel
+- sword-clash.mp3 (8 hits): sword against sword.wav <https://freesound.org/people/Fenodyrie/sounds/568790/>; Fenodyrie; CC0
+    in bed-war, blow-k, blow-p, die-k, die-p, duel-steel, pic-5, steel, titan-blow
+- footstep-stone.mp3 (steps 1–6): Hiking Boot Footsteps on Stone <https://freesound.org/people/Fission9/sounds/521590/>; Fission9; CC0
+    in boot, stomp
+- footstep-stone.mp3 (steps 7–12): Footsteps - Stone, Rock, Concrete, Cement <https://freesound.org/people/SecureSubset/sounds/813622/>; SecureSubset; CC0
+    in boot, stomp
+- arrow.mp3 (take 1, loose and flyby): Arrow Loose and Flyby <https://freesound.org/people/saturdaysoundguy/sounds/394180/>; saturdaysoundguy; CC0
+    in volley
+- arrow.mp3 (take 2, bow release): Bow Release (Bow and Arrow) 4 <https://freesound.org/people/Ali_6868/sounds/384917/>; Ali_6868; CC0
+    in volley
+- arrow.mp3 (takes 3–5, hits): arrow_.hits_target.wav <https://freesound.org/people/cyoung510/sounds/521242/>; cyoung510; CC0
+    in volley
+- footstep-grass.mp3 (8 steps): Jogging in a forest.MP3 <https://freesound.org/people/SoundsForHim/sounds/395562/>; SoundsForHim; CC0
+    in bootgrass, bread, hoofsoft
+- shield-block.mp3 (6 hits): Shield / sword hits.wav <https://freesound.org/people/PixelsphereStudios/sounds/182112/>; PixelsphereStudios; CC0
+    in shieldhit
+- page-turn.mp3 (take 1): Page Turn <https://freesound.org/people/davidbain/sounds/136778/>; davidbain; CC0
+    in page, pic-6
+- page-turn.mp3 (takes 2–7): Page turns and book close/open <https://freesound.org/people/exterminat/sounds/164806/>; exterminat; CC0
+    in page
+- monster-growl.mp3 (takes 1–2): growl1.wav <https://freesound.org/people/ubecareful/sounds/20208/>; ubecareful; CC0
+    in dragon-dark, dragon-gold
+- monster-growl.mp3 (take 3): DRAGON_ROAR.wav <https://freesound.org/people/JoelAudio/sounds/85568/>; JoelAudio; CC0
+    in dragon-dark, dragon-gold
+- monster-growl.mp3 (take 4): Monster Roar 2.wav <https://freesound.org/people/quadraslayer/sounds/398908/>; quadraslayer; CC0
+    in dragon-dark, dragon-gold
+- campfire.mp3 (2 loops): 1103campfire1.wav <https://freesound.org/people/moxobna/sounds/62487/> (11.5–17 s, 18–23.5 s); moxobna; CC0
+    in bed-fire, bed-hearth
+- stream.mp3 (2 loops): Stream River Water Up Close <https://freesound.org/people/jackthemurray/sounds/433589/> (18–23.5 s, 28–33.5 s); jackthemurray; CC0
+    in bed-garden, bed-river
+- str-vc-*, str-va-*, str-vn-*, str-vcspic-*: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Cello / Viola / Violin Section; Versilian Studios (Sam Gossner); CC0
+    in arrive, birth, check, pic-5, the music, pic-4, pic-6
+- hn-*, tp-*, tb-*: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Brass; Versilian Studios (Sam Gossner); CC0
+    in arrive, birth, check, horn, pic-5, the music, pic-6
+- fl-*, ob-*, cl-*: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Woodwinds; Versilian Studios (Sam Gossner); CC0
+    in the music
+- hp-*: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Strings / Harp; Versilian Studios (Sam Gossner); CC0
+    in birth, pic-2, the music, pic-1, pic-6
+- pno-*: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Keys / Upright Piano; Versilian Studios (Sam Gossner); CC0
+    in the music
+- timp-lo, timp-hi (hits), timp-roll: VSCO 2 Community Edition <https://github.com/sgossner/VSCO-2-CE> — Percussion / Timpani (drums 1 and 3, roll on drum 1); Versilian Studios (Sam Gossner); CC0
+    in arrive, birth, check, die-k, surge, the music
+- impact-hits.mp3 (8 takes): "Kamen Rider" style smack punch impact <https://freesound.org/people/G40X/sounds/770176/>, Hit 5 <https://freesound.org/people/NearTheAtmoshphere/sounds/676465/>, Hit 1 <https://freesound.org/people/NearTheAtmoshphere/sounds/676461/>, Face Punch, Body Impact, 4x (part 1) <https://freesound.org/people/Kinoton/sounds/503277/>, Hit 6 <https://freesound.org/people/NearTheAtmoshphere/sounds/676466/>, Face Punch, Body Impact, 4x (part 3) <https://freesound.org/people/Kinoton/sounds/503277/>, Thud 2.wav <https://freesound.org/people/nebulasnails/sounds/405537/>, ball hit <https://freesound.org/people/stuniverso/sounds/761558/>; G40X, NearTheAtmoshphere, Kinoton, nebulasnails, stuniverso; CC0
+    in birth, blow-b, blow-k, blow-n, blow-p, blow-q, blow-r, spellhit, stonehit
+- whoosh-cuts.mp3 (8 takes): Arrow Whoosh 2 .R.wav (part 3) <https://freesound.org/people/saturdaysoundguy/sounds/391444/>, Arrow Whoosh 2 .R.wav (part 2) <https://freesound.org/people/saturdaysoundguy/sounds/391444/>, Swinging staff whoosh (low) 03.wav <https://freesound.org/people/Nightflame/sounds/422495/>, Swinging staff whoosh (strong) 03.wav <https://freesound.org/people/Nightflame/sounds/422508/>, Swinging staff whoosh (low) 06.wav <https://freesound.org/people/Nightflame/sounds/422500/>, Swinging staff whoosh (strong) 02.wav <https://freesound.org/people/Nightflame/sounds/422504/>, Swinging staff whoosh (low) 07.wav <https://freesound.org/people/Nightflame/sounds/422499/>, Swinging staff whoosh (low) 04.wav <https://freesound.org/people/Nightflame/sounds/422494/>; saturdaysoundguy, Nightflame; CC0
+    in swing, swing-heavy
+- magic-textures.mp3 (8 takes): Spark <https://freesound.org/people/elliott.klein/sounds/189630/>, Electric zap.wav <https://freesound.org/people/michael_grinnell/sounds/512471/>, Civilian Stun Gun 1/10s zap <https://freesound.org/people/AnthonyChan0/sounds/264779/>, Taser/High Voltage discharge (part 2) <https://freesound.org/people/The_Chemical_Workshop/sounds/403252/>, Electricity Sound (part 2) <https://freesound.org/people/NachtmahrTV/sounds/556717/>, Taser/High Voltage discharge (part 3) <https://freesound.org/people/The_Chemical_Workshop/sounds/403252/>, SafetyMatches1.mp3 <https://freesound.org/people/saha213131/sounds/705234/>, Electricity Sound (part 1) <https://freesound.org/people/NachtmahrTV/sounds/556717/>; elliott.klein, michael_grinnell, AnthonyChan0, The_Chemical_Workshop, NachtmahrTV, saha213131; CC0
+    in blow-b, bolt, spellhit, steel, surge, zap
+- ui-tactile.mp3 (8 takes): Menu Select Tick <https://freesound.org/people/el_boss/sounds/628638/>, Wooden Blocks <https://freesound.org/people/NearTheAtmoshphere/sounds/676457/>, Small_Flashlight_Click_on_03.wav <https://freesound.org/people/Rudmer_Rotteveel/sounds/457462/>, Small_Flashlight_Click_on_02.wav <https://freesound.org/people/Rudmer_Rotteveel/sounds/457463/>, Selection Selected! <https://freesound.org/people/adh.dreaming/sounds/668358/>, Flashlight Switch Click <https://freesound.org/people/Ralph0o7/sounds/690300/>, A relay switch being activated. <https://freesound.org/people/bassmosphere/sounds/384698/>, UI Click Soft Tap <https://freesound.org/people/Qvantor/sounds/878237/>; el_boss, NearTheAtmoshphere, Rudmer_Rotteveel, adh.dreaming, Ralph0o7, bassmosphere, Qvantor; CC0
+    in tap
+
+== Cut and echoed earlier for the story, kept in scripts/sounds/story
+- bell: OpenGameArt, by way of game-sound-effects
+    in bell
+- laugh: OpenGameArt, by way of game-sound-effects
+    in laugh
+- paper: OpenGameArt, by way of game-sound-effects
+    in paper
+- quill: SFX Kit by Wyzowl, by way of @fastmotion/sfx
+    in quill
+- splash: OpenGameArt, by way of game-sound-effects
+    in splash

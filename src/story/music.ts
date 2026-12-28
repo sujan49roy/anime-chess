@@ -1,86 +1,73 @@
-import { useSettings } from '../settings'
+import { audible, Beds, book, forget, hold, hush, now, play, warm, type Voice } from '../audio/engine'
+import { hum, hushHum, music, stopMusic, type Mood } from '../audio/score'
+import { Foley } from './foley'
+import { partOf } from '../audio/balance'
+import { ALSO } from './names'
+import { SOUNDS, type Ground } from './sounds'
+import type { Stage } from './theatre'
 
-/**
- * The story's own quiet music, made while it plays: slow chords, single bells, and air. Rose's lullaby is a
- * tune of eight notes; Alice hums it in the second scene, long before anyone says whose it was.
- */
-export type Mood = 'dawn' | 'family' | 'night' | 'loss' | 'prayer' | 'snow' | 'crown' | 'stars' | 'winter' | 'cradle' | 'clash'
+export type { Mood }
 
-const C = 261.63, up = (n: number) => C * 2 ** (n / 12)
-const MOODS: Record<Mood, { chords: number[][]; bells: number[]; every: number; soft: number; air: number }> = {
-  dawn: { chords: [[-12, 0, 4, 7], [-7, 0, 5, 9], [-5, 2, 7, 11], [-12, 0, 4, 7]], bells: [12, 16, 19, 24], every: 1.3, soft: 1100, air: 0 },
-  family: { chords: [[-12, 0, 4, 7], [-8, -1, 4, 7], [-7, 0, 5, 9], [-5, 2, 7, 11]], bells: [], every: 1, soft: 1200, air: 0 },
-  night: { chords: [[-24, -12, -5, 1], [-24, -12, -4, 0], [-23, -11, -4, 1]], bells: [], every: 1, soft: 420, air: 0.05 },
-  loss: { chords: [[-15, -3, 0, 4], [-19, -7, -3, 0], [-17, -5, -1, 2]], bells: [9, 12, 16], every: 2.6, soft: 700, air: 0 },
-  prayer: { chords: [[-12, 0, 7, 12], [-7, 5, 9, 12], [-5, 7, 11, 14], [-12, 4, 7, 12]], bells: [24, 28, 31], every: 2, soft: 1500, air: 0 },
-  snow: { chords: [[-15, -3, 4, 7], [-19, -7, 0, 4], [-12, 0, 4, 7], [-17, -5, 2, 7]], bells: [16, 19, 21], every: 2.4, soft: 800, air: 0.13 },
-  crown: { chords: [[-12, 0, 6, 11], [-10, 2, 6, 9], [-12, 4, 6, 11]], bells: [18, 23, 26, 30], every: 0.9, soft: 1500, air: 0.02 },
-  stars: { chords: [[-15, -3, 4, 9], [-19, -3, 0, 5], [-12, 0, 4, 11], [-17, -5, 2, 9]], bells: [16, 21, 23, 28], every: 2.2, soft: 900, air: 0.02 },
-  clash: { chords: [[-24, -12, -5, 0], [-24, -12, -4, 3], [-22, -10, -2, 3], [-17, -5, 2, 7]], bells: [0, 3, 7, 12], every: 0.28, soft: 1700, air: 0.12 },
-  cradle: { chords: [[-12, 0, 4, 7], [-7, 0, 5, 9], [-12, 0, 4, 7]], bells: [], every: 1, soft: 900, air: 0 },
-  winter: { chords: [[-27, -15, -8, -3], [-24, -12, -5, 1], [-28, -16, -4, -1]], bells: [], every: 1, soft: 380, air: 0.1 },
-}
-const LULLABY: [number, number][] = [[7, 1], [9, 0.5], [7, 0.5], [4, 1.5], [2, 0.5], [4, 1], [0, 2.4], [7, 1], [12, 1], [9, 0.5], [7, 0.5], [4, 1], [2, 1], [0, 2.8]]
+const real = (cue: string) => { if (cue === 'far-thunder') return 'thunder'; const n = cue.replace(/^(far|soft)-/, ''); return ({ cry: 'babycry', drip: 'teardrop', stones: 'stone' })[n] ?? ALSO[n] ?? n }
+/** Sounds that belong together closely, and how soon they may come again, in seconds. */
+const AGAIN: Record<string, number> = { heart: 0.35, hammer: 1.6, bell: 2.3, silence: 0, 'swing-heavy': 0, 'titan-blow': 0, neigh: 2, thunder: 3, shutter: 1.6, practice: 3, pieceset: 1.5, fireout: 1.5 }
 
+/** Everything the story sounds like: its music, its places, what happens, and how people move. */
 export class Music {
-  private ctx: AudioContext | null = null
-  private out!: GainNode
-  private bed: GainNode | null = null
-  private timer: ReturnType<typeof setInterval> | undefined
-  private mood: Mood | null = null
-  private next = 0; private bar = 0; private bell = 0
-  private stop = useSettings.subscribe((s) => { if (this.ctx) this.out.gain.setTargetAtTime(s.sound ? 0.5 : 0, this.ctx.currentTime, 0.1) })
+  private beds = new Beds('story')
+  private scene = ''; private foley: Foley | null = null; private last = -1; private asked = 0
+  private long: Voice[] = []
 
-  constructor() {
-    try {
-      this.ctx = new AudioContext()
-      this.out = this.ctx.createGain(); this.out.gain.value = useSettings.getState().sound ? 0.5 : 0
-      this.out.connect(this.ctx.destination)
-      this.timer = setInterval(() => this.write(), 250)
-    } catch { this.ctx = null }
+  /** The music of a place. The song of the opening is let go more slowly, so that the sky grows out of it. */
+  play(mood: Mood) { hold(false, 'story'); this.clear(); music(mood, { fade: this.scene ? 2.2 : 4.5 }) }
+  /** What still rings of the scene before fades away. */
+  private clear() { for (const v of this.long) v.stop(0.8); this.long = []; hush((n) => book.sounds[n]?.pack === 'story' && !n.startsWith('bed-'), 0.7); hushHum() }
+  private when = new Map<string, number>()
+  /** One thing at a time: whether this may be heard now, so soon after the last one and after the last of its own kind. */
+  private free(name: string) {
+    const t = now(), own = t - (this.when.get(name) ?? -99), any = t - (this.when.get('') ?? -99), lead = partOf(ALSO[name] ?? name) === 'lead', again = AGAIN[name]
+    if (own < (again ?? 5) || (any < 1.1 && !lead && again === undefined)) return false
+    this.when.set(name, t); this.when.set('', t)
+    return true
   }
-  play(mood: Mood) {
-    if (!this.ctx || this.mood === mood) return
-    this.hush(1.6)
-    const now = this.ctx.currentTime, bed = this.bed = this.ctx.createGain(), m = MOODS[mood]
-    bed.gain.setValueAtTime(0, now); bed.gain.linearRampToValueAtTime(1, now + 2)
-    bed.connect(this.out)
-    this.mood = mood; this.next = this.bell = now + 0.1; this.bar = 0
-    if (m.air) {
-      const long = 4, b = this.ctx.createBuffer(1, this.ctx.sampleRate * long, this.ctx.sampleRate), d = b.getChannelData(0), s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(), wave = this.ctx.createOscillator(), depth = this.ctx.createGain()
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-      s.buffer = b; s.loop = true; f.type = 'bandpass'; f.frequency.value = 480; f.Q.value = 0.7; g.gain.value = m.air; wave.frequency.value = 0.11; depth.gain.value = 260
-      wave.connect(depth).connect(f.frequency); s.connect(f).connect(g).connect(bed); s.start(); wave.start()
-    }
-    if (mood === 'cradle') this.tune(now + 0.1, 0.42, 0.13)
-    if (mood === 'family') this.tune(now + 1.2, 0.5, 0.11)
-    this.write()
+  /** A scene begins, or none does. */
+  enter(id: string, stage?: Stage) { this.scene = id; this.last = -1; this.foley = stage ? new Foley(stage) : null; this.beds.set(id === 'universe' ? { 'bed-stars': 1 } : id === 'choice' ? { 'bed-stars': 0.8, 'bed-prison': 0.7 } : {}, 1.2) }
+  /** Has the sounds of a scene ready before they are heard. */
+  ready(id: string) {
+    const s = SOUNDS[id]
+    if (!s) return
+    warm(...new Set([...s.cues.map(([, c]) => real(c)), ...s.beds.flatMap(([, b]) => Object.keys(b)), ...s.ground.flatMap(([, g]) => ({ grass: ['bootgrass', 'hoofsoft'], snow: ['bootsnow', 'hoofsnow'], stone: ['boot', 'hoof'], wood: ['bootwood'], cloth: ['shoe'] })[g]), 'kneel'].filter((n) => book.sounds[n])))
   }
-  private hush(seconds: number) {
-    const bed = this.bed, ctx = this.ctx
-    if (!bed || !ctx) return
-    bed.gain.cancelScheduledValues(ctx.currentTime); bed.gain.setTargetAtTime(0, ctx.currentTime, seconds / 3)
-    setTimeout(() => bed.disconnect(), seconds * 2000)
-    this.bed = null
+  /** Everything that is to be heard at this moment of the scene, after its picture has been posed. */
+  tell(t: number) {
+    const s = SOUNDS[this.scene]
+    if (!s) return
+    const from = this.last; this.last = t
+    if (t < from || t - from > 1.5) { this.asked = 0; if (from >= 0) return }
+    for (const [at, cue] of s.cues) if (at > from && at <= t) this.sound(cue)
+    if (Math.abs(t - this.asked) > 0.4) { this.asked = t; this.beds.set(s.beds.findLast(([at]) => at <= t)?.[1] ?? {}, 1.4) }
+    if (audible()) this.foley?.listen(t, (s.ground.findLast(([at]) => at <= t)?.[1] ?? 'stone') as Ground, (h) => play(h.name, { ...h, bus: 'story' }))
   }
-  private note(f: number, at: number, long: number, loud: number, type: OscillatorType, soft: number, slow: number) {
-    const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createBiquadFilter()
-    o.type = type; o.frequency.value = f; o.detune.value = (Math.random() - 0.5) * 9; l.type = 'lowpass'; l.frequency.value = soft
-    g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(loud, at + slow); g.gain.setTargetAtTime(0.0001, at + Math.max(slow, long * 0.55), long * 0.2)
-    o.connect(l).connect(g).connect(this.bed!); o.start(at); o.stop(at + long * 1.6)
+  /** One sound. `far-` comes from a long way off, `soft-` is quieter. */
+  sound(cue: string) {
+    // The clash gathers slowly, breaks loose, and falls silent; the picture says when.
+    if (cue === 'charge') { music('charge', { fade: 0.9 }); return }
+    if (cue === 'hold') { stopMusic(2.2); return }
+    if (!audible() || !this.free(cue.replace(/^(far|soft)-/, ''))) return
+    const far = cue.startsWith('far-'), soft = cue.startsWith('soft-'), name = cue.replace(/^(far|soft)-/, ''), small = partOf(real(cue)) === 'small'
+    // What is small already need not be made much softer, or it is lost under the music.
+    const how = { bus: 'story' as const, gain: far ? 0.8 : soft ? (small ? 0.7 : 0.45) : 1, far: far ? (small ? 0.3 : 0.55) : 0, told: true }
+    if (name === 'lullaby') { hum(far ? 0.5 : 1); return }
+    if (name === 'cry') { for (let i = 0; i < 2; i++) play('babycry', { ...how, at: i * 1.9 }); return }
+    // The sixty-four stones light up one after another, higher and higher.
+    if (name === 'stones') { for (let i = 0; i < 10; i++) play('stone', { ...how, take: i % 5, rate: 2 ** (i / 5), at: 12.4 * (i / 10) ** 0.8, pan: Math.sin(i * 2.1) * 0.6 }); return }
+    if (name === 'drip') { for (const [at, rate] of [[0, 1], [2.4, 0.85]]) play('teardrop', { ...how, at, rate }); return }
+    if (name === 'cart') { const v = play('cart', { ...how, gain: 0.9, long: 11 }); if (v) this.long.push(v); return }
+    if (name === 'heart') { play('heart', { ...how, gain: how.gain * 1.2 }); return }
+    // Thunder close by cracks; from far away it only rolls.
+    const n = far && name === 'thunder' ? name : ALSO[name] ?? name
+    if (book.sounds[n]) play(n, how)
   }
-  private tune(at: number, beat: number, loud: number) { for (const [n, l] of LULLABY) { this.note(up(n + 12), at, l * beat * 2, loud, 'sine', 3000, 0.05); at += l * beat } }
-  private write() {
-    if (!this.ctx || !this.bed || !this.mood || this.ctx.state !== 'running') return
-    const m = MOODS[this.mood], now = this.ctx.currentTime
-    if (this.next < now - 1) this.next = now // the page was asleep
-    while (this.next < now + 1) {
-      for (const n of m.chords[this.bar++ % m.chords.length]) { this.note(up(n), this.next, 5.4, 0.06, 'sawtooth', m.soft, 1.6); this.note(up(n), this.next, 5.4, 0.05, 'sine', 4000, 1.4) }
-      this.next += this.mood === 'clash' ? 1.8 : 4.4
-    }
-    if (this.bell < now - 1) this.bell = now
-    while (m.bells.length && this.bell < now + 1) { this.note(up(m.bells[(Math.random() * m.bells.length) | 0]), this.bell, 2.6, 0.045, 'sine', 6000, 0.006); this.bell += m.every * (0.7 + Math.random() * 0.9) }
-  }
-  pause(yes: boolean) { void (yes ? this.ctx?.suspend() : this.ctx?.resume()) }
-  end() { this.stop(); clearInterval(this.timer); this.hush(0.8); const c = this.ctx; this.ctx = null; setTimeout(() => void c?.close(), 1200) }
+  pause(yes: boolean) { hold(yes, 'story') }
+  end() { hold(false, 'story'); this.clear(); this.beds.set({}, 0.8); stopMusic(1.2); setTimeout(() => forget('story'), 4000) }
 }

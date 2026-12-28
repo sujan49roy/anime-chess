@@ -32,6 +32,34 @@ export function reach(actor: Actor, side: 'L' | 'R', at: THREE.Vector3, k = 1) {
   if (sleeve) sleeve.quaternion.copy(sleeve.parent!.getWorldQuaternion(W).invert().multiply(hang)) // cloth hangs as it did
 }
 
+/**
+ * Turns the head towards a place, no further than a neck can. `k` runs from 0, the motion as it is, to 1.
+ * Half of the turn is done by the neck.
+ */
+export function gaze(actor: Actor, at: THREE.Vector3, k = 1) {
+  if (k <= 0) return
+  const head = actor.bone('head')!, neck = actor.bone('neck')!, yaw = actor.group.rotation.y
+  head.updateWorldMatrix(true, false); head.getWorldPosition(H)
+  D.subVectors(at, H)
+  const side = THREE.MathUtils.euclideanModulo(Math.atan2(D.x, D.z) - yaw + Math.PI, Math.PI * 2) - Math.PI, behind = 1 - THREE.MathUtils.smoothstep(Math.abs(side), 1.7, 2.5)
+  const round = THREE.MathUtils.clamp(side, -1, 1) * k * behind, up = THREE.MathUtils.clamp(Math.atan2(D.y - 0.08, Math.hypot(D.x, D.z)), -0.5, 0.6) * k * behind * 0.8
+  P.set(Math.cos(yaw + round), 0, -Math.sin(yaw + round))
+  for (const bone of [neck, head]) {
+    bone.parent!.getWorldQuaternion(W)
+    Q.setFromAxisAngle(P, -up / 2).multiply(TURN.setFromAxisAngle(UP, round / 2))
+    bone.quaternion.premultiply(W).premultiply(Q).premultiply(W.invert())
+    bone.updateWorldMatrix(false, true)
+  }
+}
+const UP = new THREE.Vector3(0, 1, 0), TURN = new THREE.Quaternion()
+/** Raises one hand and waves it. */
+export function wave(actor: Actor, side: 'L' | 'R', t: number, k: number) {
+  if (k <= 0) return
+  const s = side === 'L' ? 1 : -1, size = actor.group.scale.x, high = actor.tall * size
+  to.set(s * (0.3 + 0.07 * Math.sin(t * 9)) * high * 0.8, high * 1.02, 0.16 * high).applyQuaternion(actor.group.quaternion).add(actor.group.position)
+  reach(actor, side, to.clone(), k)
+}
+
 /** Takes the loose pieces that `pick` names out of a shape. Pieces are found by which triangles hold together. */
 function split(source: THREE.BufferGeometry, space: THREE.Matrix4, pick: (box: THREE.Box3) => boolean) {
   const at = source.getAttribute('position'), index = source.getIndex()!, n = at.count, root = new Int32Array(n), same = new Map<string, number>(), v = V()
@@ -52,7 +80,7 @@ function split(source: THREE.BufferGeometry, space: THREE.Matrix4, pick: (box: T
 }
 
 /** Lifts the crown off a king's head as a thing of its own. Call it before the scene moves. */
-export function crownOf(king: Actor) {
+export function crownOf(king: Actor, locks = '#b3adb6') {
   king.group.updateMatrixWorld(true)
   let mesh!: THREE.SkinnedMesh
   king.body.traverse((o) => { if (o instanceof THREE.SkinnedMesh) mesh = o })
@@ -63,7 +91,7 @@ export function crownOf(king: Actor) {
   shape.matrixAutoUpdate = false; shape.matrix.makeTranslation(-low.x, -low.y, -low.z).multiply(space); shape.castShadow = shape.receiveShadow = true; shape.frustumCulled = false
   crown.add(shape)
   // The hair that the crown covered: locks that fall from the top of the head on all sides.
-  const hair = new THREE.Group(), grey = new THREE.MeshStandardMaterial({ color: '#b3adb6', roughness: 0.62 }), wide = (cut.box.max.x - cut.box.min.x) / 2
+  const hair = new THREE.Group(), grey = new THREE.MeshStandardMaterial({ color: locks, roughness: 0.62 }), wide = (cut.box.max.x - cut.box.min.x) / 2
   for (let i = 0; i < 26; i++) {
     const a = (i / 26) * Math.PI * 2, bend = 0.25 * Math.sin(i * 2.4), way = (r: number, y: number, turn: number) => new THREE.Vector3(Math.sin(a + turn) * r * wide, y, Math.cos(a + turn) * r * wide)
     const lock = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([way(0.05, 0.135, 0), way(0.5, 0.118, bend * 0.5), way(0.88, 0.06, bend), ...(Math.cos(a) > 0.25 ? [way(0.98, 0.045, bend)] : [way(1.02, -0.03, bend * 1.2), way(1.0, -0.085, bend)])]), 12, 0.028, 7), grey)

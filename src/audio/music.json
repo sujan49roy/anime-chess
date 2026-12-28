@@ -1,0 +1,86 @@
+{
+ "road": {
+  "long": 111.67,
+  "mark": "5c70ac2c12"
+ },
+ "sky": {
+  "long": 101,
+  "mark": "acc6063606"
+ },
+ "match": {
+  "long": 111.67,
+  "mark": "6c739df456"
+ },
+ "match-hot": {
+  "long": 58.33,
+  "mark": "9b8867a36e"
+ },
+ "dawn": {
+  "long": 53,
+  "mark": "ee23396ac7"
+ },
+ "family": {
+  "long": 45,
+  "mark": "08f7a3bc94"
+ },
+ "night": {
+  "long": 73.57,
+  "mark": "99feb4d1d1"
+ },
+ "loss": {
+  "long": 71.21,
+  "mark": "16719280d4"
+ },
+ "prayer": {
+  "long": 76.11,
+  "mark": "44bd4ab237"
+ },
+ "snow": {
+  "long": 48.64,
+  "mark": "9b41af0cc6"
+ },
+ "crown": {
+  "long": 66.94,
+  "mark": "6e7baa2ef9"
+ },
+ "stars": {
+  "long": 53,
+  "mark": "e2bd22855b"
+ },
+ "winter": {
+  "long": 57.17,
+  "mark": "e516b30354"
+ },
+ "cradle": {
+  "long": 63.18,
+  "mark": "419084b6c6"
+ },
+ "clash": {
+  "long": 34.09,
+  "mark": "c3dcb761a0"
+ },
+ "win": {
+  "long": 20.65,
+  "mark": "bdc4c9cf7f"
+ },
+ "lose": {
+  "long": 25.69,
+  "mark": "8eee381890"
+ },
+ "draw": {
+  "long": 19.55,
+  "mark": "e55a7458d8"
+ },
+ "begin": {
+  "long": 13.57,
+  "mark": "854730999f"
+ },
+ "hum": {
+  "long": 21,
+  "mark": "d1d96c4882"
+ },
+ "charge": {
+  "long": 34.09,
+  "mark": "48d13fcf1f"
+ }
+}

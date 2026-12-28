@@ -1,10 +1,12 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import { after, now, stand } from './clock'
 import type { AiRequest, Level } from './game/ai.worker'
 import { Online } from './game/online'
 import type { MatchState } from './game/protocol'
 import { Game, type Color, type Ending, type MoveEvent, type Piece, type Promotion, type Result, type Square } from './game/rules'
 import { live } from './scene/stage'
+import { calm } from './settings'
 
 export type { Level }
 export type Phase = 'landing' | 'universe' | 'play'
@@ -33,6 +35,8 @@ export interface State {
   pieces: Piece[]
   turn: Color
   check: Square | null
+  /** Where the pieces that give the check stand. */
+  checkers: Square[]
   result: Result | null
   claim: Ending | null
   score: Record<Color, number>
@@ -46,6 +50,8 @@ export interface State {
   promoting: { from: Square; to: Square; dropped: boolean } | null
   view: Color
   thinking: boolean
+  /** The match stands still: nobody can move, and nothing moves or sounds. Never online, where a friend is playing too. */
+  paused: boolean
   notice: string | null
   online: OnlineState | null
 }
@@ -60,7 +66,7 @@ let seq = 0
 
 const read = () => ({
   pieces: game.pieces, turn: game.turn, result: game.result, claim: game.claim, score: game.score,
-  check: game.inCheck ? game.king(game.turn).square : null, moveCount: game.moves.length,
+  check: game.inCheck ? game.king(game.turn).square : null, checkers: game.checkers, moveCount: game.moves.length,
 })
 const lastOf = () => {
   const m = game.moves.at(-1)
@@ -71,7 +77,7 @@ const CLEAR = { selected: null, targets: [] as Square[], promoting: null }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
     phase: 'landing', leaving: false, mode: null, side: 'w', level: 'medium', ...read(), wins: { w: 0, b: 0 }, last: null,
-    move: { seq: 0, event: null, dropped: false }, ...CLEAR, view: 'w', thinking: false, notice: null, online: null,
+    move: { seq: 0, event: null, dropped: false }, ...CLEAR, view: 'w', thinking: false, paused: false, notice: null, online: null,
   })),
 )
 const set = useStore.setState
@@ -80,7 +86,7 @@ const get = useStore.getState
 /** The colour the person at this screen may move right now, or null. */
 export function movable(): Color | null {
   const s = get()
-  if (!s.mode || s.result || s.promoting || s.phase !== 'play') return null
+  if (!s.mode || s.paused || s.result || s.promoting || s.phase !== 'play') return null
   if (s.mode === 'friend') return s.turn
   if (s.mode === 'computer') return s.turn === s.side ? s.side : null
   // While the friend is away you may still move; they catch up when they return.
@@ -93,6 +99,7 @@ function show(event: MoveEvent | null, dropped = false) {
   set({ ...read(), ...CLEAR, last: lastOf(), move: { seq: ++seq, event, dropped } })
 }
 function reset() {
+  actions.pause(false)
   request++
   game = new Game()
   show(null)
@@ -107,20 +114,20 @@ function tally() {
 function askComputer() {
   if (get().mode !== 'computer' || game.turn === get().side || game.result) return
   worker ??= new Worker(new URL('./game/ai.worker.ts', import.meta.url), { type: 'module' })
-  const id = ++request, began = performance.now()
+  const id = ++request, began = now()
   set({ thinking: true })
   worker.onmessage = ({ data }: MessageEvent<{ id: number; move: string }>) => {
     if (data.id !== id) return
     // Leave time to see the player's own move before the answer, and let a living knight turn back first.
     const answer = () => {
       if (id !== request) return
-      if (get().phase !== 'play' || live.cameraBusy) return void setTimeout(answer, 300) // it waits until you can see the board
+      if (get().phase !== 'play' || live.cameraBusy) return void after(300, answer) // it waits until you can see the board
       const u = data.move
       set({ thinking: false })
       const e = game.move(u.slice(0, 2) as Square, u.slice(2, 4) as Square, (u[4] as Promotion) || undefined)
       if (e) { show(e); tally() }
     }
-    setTimeout(answer, Math.max(0, 900 - (performance.now() - began), live.settled - performance.now() - 350))
+    after(Math.max(0, (calm() ? 250 : 900) - (now() - began), live.settled - now() - 350), answer)
   }
   worker.postMessage({ id, fen: game.fen, moves: game.moves, level: get().level } satisfies AiRequest)
 }
@@ -222,6 +229,12 @@ export const actions = {
       failed: (message) => { net = null; actions.leaveOnline(); set({ mode: null, notice: message }) },
     })
   },
+  pause(paused: boolean) {
+    const { mode, result } = get()
+    if (paused && (!mode || mode === 'online' || result)) return
+    stand(paused)
+    if (get().paused !== paused) set({ paused })
+  },
   leaveOnline() {
     net?.send({ t: 'leave' })
     net?.close()
@@ -231,6 +244,8 @@ export const actions = {
     if (get().online) { putMatchInUrl(null); set({ online: null }) }
   },
   chooseMatch() { actions.leaveOnline(); set({ mode: null }); reset() },
+  /** Leaves the match and the universe, back to the opening. */
+  quit() { actions.chooseMatch(); set({ phase: 'landing', leaving: false }) },
 
   select(square: Square | null) {
     const p = square && game.at(square)

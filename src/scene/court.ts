@@ -8,7 +8,15 @@ export type Kind = `${'w' | 'b'}${'king' | 'queen' | 'bishop' | 'knight' | 'rook
 /** A character model: a skinned body facing +Z with its feet at y = 0, its motions, and how tall it stands. */
 export interface Model { scene: THREE.Object3D; idle: THREE.AnimationClip; walk: THREE.AnimationClip; attack: THREE.AnimationClip; strike: number; height: number; /** How far one walking second carries it, as a share of its height. */ stride: number }
 
-export async function loadCharacter(kind: Kind): Promise<Model> {
+const known = new Map<Kind, Promise<Model>>()
+/** Each character is read once, whoever asks for it. One that failed is asked for again. */
+export function loadCharacter(kind: Kind): Promise<Model> {
+  const model = known.get(kind) ?? readCharacter(kind)
+  known.set(kind, model)
+  model.catch(() => known.delete(kind))
+  return model
+}
+async function readCharacter(kind: Kind): Promise<Model> {
   const { scene, animations } = await loadFile(`characters/${kind[0] === 'w' ? 'white' : 'black'}-${kind.slice(1)}.glb`)
   const clip = (name: string) => {
     const found = THREE.AnimationClip.findByName(animations, name)
@@ -22,82 +30,55 @@ export async function loadCharacter(kind: Kind): Promise<Model> {
   return { scene, idle: clip('idle'), walk: clip('walk'), attack: clip('attack'), strike, height, stride: speed / height }
 }
 
-const common = /* glsl */ `
-#include <common>
-#include <skinning_pars_vertex>
-varying vec3 vAt; varying vec3 vN;
-void pose(float grow){
-  #include <beginnormal_vertex>
-  #include <skinbase_vertex>
-  #include <skinnormal_vertex>
-  #include <begin_vertex>
-  #include <skinning_vertex>
-  vN = normalize(mat3(modelMatrix) * objectNormal);
-  vAt = (modelMatrix * vec4(transformed, 1.)).xyz + vN * grow;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.);
-}`
-const dither = 'if (fade < .99 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) > fade) discard;'
-
-/** The paint lit in flat bands with a coloured rim, and an ink outline drawn as a slightly larger shell. */
-function painted(haze: string, map: THREE.Texture, size: number) {
-  const uniforms = { map: { value: map }, fade: { value: 1 }, ink: { value: size * 0.0035 } }
-  return {
-    body: new THREE.ShaderMaterial({
-      uniforms, toneMapped: false, side: THREE.DoubleSide,
-      vertexShader: common + 'varying vec2 vUv; void main(){ vUv = uv; pose(0.); }',
-      fragmentShader: haze + /* glsl */ `uniform sampler2D map; uniform float fade; varying vec2 vUv; varying vec3 vN; varying vec3 vAt;
-        void main(){
-          ${dither}
-          vec3 paint = texture2D(map, vUv).rgb;
-          vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), eye = normalize(cameraPosition - vAt);
-          float side = step(0., vAt.z), l = dot(n, normalize(vec3(eye.x * .7 - .35, .75, eye.z * .7 + .2)));
-          vec3 c = paint * mix(mix(vec3(.56, .46, .80), vec3(.76, .66, .82), side), mix(vec3(.98, .94, 1.04), vec3(1.02, 1., .96), side), smoothstep(-.10, .14, l)) * .97;
-          c += paint * .05 * smoothstep(.70, .78, l);
-          // Dark armour against a dark sky needs its edge lit.
-          float rim = smoothstep(.55, 1., 1. - abs(dot(n, eye))) * step(-.35, n.y);
-          c = mix(c, mix(vec3(1., .70, .46), vec3(1., .95, .80), side), rim * mix(.55, .4, side));
-          gl_FragColor = vec4(haze(c, vAt, .4), 1.);
-        }`,
-    }),
-    outline: new THREE.ShaderMaterial({
-      uniforms, side: THREE.BackSide, toneMapped: false,
-      vertexShader: common + 'uniform float ink; void main(){ pose(ink); }',
-      fragmentShader: haze + `uniform float fade; varying vec3 vAt; void main(){ ${dither} gl_FragColor = vec4(haze(mix(vec3(.80, .60, .38), vec3(.33, .19, .25), step(0., vAt.z)), vAt, .4), 1.); }`,
-    }),
-    fade: uniforms.fade,
+/** The model's own steel, cloth, stone and skin, in the light of its half of the sky. */
+function lifelike(haze: string, from: THREE.MeshStandardMaterial) {
+  const m = from.clone(), fade = { value: 1 }
+  for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 4
+  m.envMapIntensity = 0.55
+  m.onBeforeCompile = (s) => {
+    s.uniforms.fade = fade
+    s.vertexShader = 'varying vec3 vAt;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * vec4(transformed, 1.)).xyz;')
+    s.fragmentShader = `uniform float fade; varying vec3 vAt;\n${haze}\n` + s.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (fade < .99 && fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) > fade) discard;`)
+      // A low sun behind the light court, a cold moon over the dark one, and the open sky along every edge.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        float day = smoothstep(-14., 14., vAt.z); vec3 up = inverseTransformDirection(normal, viewMatrix), eye = normalize(cameraPosition - vAt);
+        vec3 lamp = normalize(vec3(eye.x * .8 - .5, .85, eye.z * .8 + .25)); float key = max(0., dot(up, lamp)), edge = pow(1. - max(0., dot(up, eye)), 3.) * smoothstep(-.5, .4, up.y);
+        reflectedLight.directDiffuse += diffuseColor.rgb * mix(vec3(.62, .60, .92), vec3(.80, .68, .52), day) * key;
+        reflectedLight.directSpecular += material.specularColor * mix(vec3(.75, .72, 1.1), vec3(1.1, .92, .68), day) * pow(max(0., dot(up, normalize(lamp + eye))), mix(90., 6., material.roughness)) * mix(1.5, .15, material.roughness);
+        reflectedLight.directDiffuse += mix(vec3(.62, .40, .85), vec3(1., .82, .58), day) * edge * .35;`)
+      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\ngl_FragColor.rgb = haze(gl_FragColor.rgb, vAt, .30);')
   }
+  m.customProgramCacheKey = () => 'lifelike'
+  return { material: m, fade }
 }
 
 /** One character of the court, `size` units tall with its feet on its own origin. */
 export function perform({ scene, idle, walk, attack, strike, height }: Model, haze: string, size: number) {
-  const root = new THREE.Group(), body = clone(scene), lines: THREE.Mesh[] = []
+  const root = new THREE.Group(), body = clone(scene)
   body.scale.setScalar(size / height)
   root.add(body)
   let fade = { value: 1 }
   const skins: THREE.SkinnedMesh[] = []
   body.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skins.push(o) })
   for (const skin of skins) {
-    const map = (skin.material as THREE.MeshStandardMaterial).map!
-    map.colorSpace = THREE.NoColorSpace // painted straight to the screen
-    map.anisotropy = 4
-    const look = painted(haze, map, size), line = new THREE.SkinnedMesh(skin.geometry, look.outline)
+    const look = lifelike(haze, skin.material as THREE.MeshStandardMaterial)
     fade = look.fade
-    skin.material = look.body
-    line.bind(skin.skeleton, skin.bindMatrix)
-    line.position.copy(skin.position); line.quaternion.copy(skin.quaternion); line.scale.copy(skin.scale)
+    skin.material = look.material
     // Capes swing and the horse rears outside the resting bounds; the caller checks what is in view.
-    skin.frustumCulled = line.frustumCulled = false
-    skin.parent!.add(line)
-    lines.push(line)
+    skin.frustumCulled = false
   }
   const mixer = new THREE.AnimationMixer(body), rest = mixer.clipAction(idle), step = mixer.clipAction(walk), blow = mixer.clipAction(attack)
   rest.play(); step.play(); blow.play()
   return {
-    root, fade,
-    outline(on: boolean) { for (const l of lines) l.visible = on },
+    root, fade, skins,
     /** Poses the body: idling at `time`, walking by `stroll`, or striking so that the blow lands when `hit` reaches 0. */
     pose(time: number, hit = -9, stroll = 0) {
       const at = hit + strike, w = THREE.MathUtils.smoothstep(at, 0, 0.2) * (1 - THREE.MathUtils.smoothstep(at, attack.duration - 0.25, attack.duration))
+      // The mouth opens just before the blow and closes slowly after it; now and then it draws breath.
+      const cry = THREE.MathUtils.smoothstep(hit, -0.55, -0.15) * (1 - THREE.MathUtils.smoothstep(hit, 0.7, 1.4))
+      for (const s of skins) if (s.morphTargetInfluences) s.morphTargetInfluences[0] = Math.max(cry, 0.10 + 0.10 * Math.sin(time * 1.3))
       rest.time = time % idle.duration
       blow.time = THREE.MathUtils.clamp(at, 0, attack.duration - 1e-3)
       step.time = time % walk.duration

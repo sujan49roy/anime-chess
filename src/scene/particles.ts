@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Powers } from './powers'
 import { isSmall } from './stage'
 
 /** Physics from the rulebook: gravity (units/s²), air drag (per second), share of speed kept on a bounce. */
@@ -31,6 +32,8 @@ const pool = (n: number): Pool => ({
 export class Particles {
   readonly points: THREE.Points
   readonly shards: THREE.InstancedMesh
+  /** The larger shapes of light that go with them. */
+  readonly power = new Powers()
   private a: Pool
   private b = pool(SHARDS)
   private size: Float32Array
@@ -118,7 +121,8 @@ export class Particles {
   }
   /** Someone struck down going up in light: motes that leave the body and rise. */
   ascend(x: number, y: number, z: number, colors: string[]) {
-    this.ringOf(this.some(5), (c, s, r) => this.dot('ember', colors, 0.085, 0.9, [x + c * 0.3 * r, y + Math.random() * 1.2, z + s * 0.3 * r], [c * 0.5, 1 + Math.random() * 2, s * 0.5]))
+    if (Math.random() < 0.55) return
+    this.ringOf(this.some(2), (c, s, r) => this.dot('ember', colors, 0.06, 0.7, [x + c * 0.3 * r, y + Math.random() * 1.2, z + s * 0.3 * r], [c * 0.5, 1 + Math.random() * 2, s * 0.5]))
   }
   /** Two weapons meeting. */
   clash(x: number, y: number, z: number) {
@@ -127,7 +131,7 @@ export class Particles {
   }
   /** The blow that ends a fight: sparks driven the way it went, and a ring of dust. */
   fell(x: number, z: number, way: THREE.Vector3, colors: string[]) {
-    const n = this.some(110)
+    const n = this.some(64)
     for (let i = 0; i < n; i++) {
       const f = 1.5 + Math.random() * 4.2, side = (Math.random() - 0.5) * 2.6
       this.dot(i % 3 ? 'spark' : 'ember', i % 2 ? ['#fff', '#ffe08a', '#ffb13b'] : colors, i % 3 ? 0.055 : 0.1, 1, [x, 0.5 + Math.random() * 0.6, z], [way.x * f + way.z * side, 0.4 + Math.random() * 2.8, way.z * f - way.x * side])
@@ -142,6 +146,10 @@ export class Particles {
       this.dot('ember', colors, 0.11, 0.5, [from.x + (to.x - from.x) * t + j(), from.y + (0.6 - from.y) * t + j(), from.z + (to.z - from.z) * t + j()], [j() * 3 + (to.x - from.x) * 0.5, j() * 3, j() * 3 + (to.z - from.z) * 0.5])
     }
     this.strike(to.x, to.z, colors)
+  }
+  /** Dust and grit shaken from the walls all around the arena. */
+  crumble(share: number) {
+    this.ringOf(this.some(Math.round(120 * share)), (c, s, r) => { const far = 11.5 + r * 6, y = -1 + r * 3.4 + Math.random() * 2; this.dot(Math.random() < 0.3 ? 'spark' : 'dust', ['#e9c3a6', '#cfa58c', '#fff1dc'], 0.34, 1.7, [c * far, y, s * far], [-c * 0.7, -0.3 - Math.random(), -s * 0.7]) })
   }
   landing(x: number, z: number) {
     this.ringOf(40, (c, s, r) => this.dot('dust', ['#fff1dc', '#e9c3a6', '#fff'], 0.17, 0.6, [x + c * 0.3, 0.12, z + s * 0.3], [c * (2.2 + r), 0.5 * r, s * (2.2 + r)]))

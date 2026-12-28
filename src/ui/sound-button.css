@@ -1,0 +1,16 @@
+.sound-button { position: fixed; z-index: 6; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 176px; height: 48px; padding: 0 11px; border-radius: 24px; }
+.sound-button.in-match { right: calc(max(12px, env(safe-area-inset-right)) + 56px); min-width: 0; width: 48px; padding: 0; border-radius: 50%; }
+.sound-button svg { width: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sound-button svg path:first-child { fill: currentColor; }
+.sound-button b { font: 400 16px/1 var(--display); padding-right: 5px; white-space: nowrap; }
+.sound-button.waits { animation: sound-asks 1.8s ease-in-out infinite; }
+@keyframes sound-asks { 50% { box-shadow: 0 0 0 7px #ffc65a70; } }
+.calm .sound-button.waits { animation: none; }
+body.arriving .sound-button { visibility: hidden; }
+/* The open menu has a sound switch of its own, and on a low screen it needs this place. Nothing shines through a pause. */
+body:has(.paused) .sound-button { visibility: hidden; }
+/* On a low screen a panel stands at the right, and both buttons go to the left. */
+@media (max-height: 520px) { body:has(.hud .panel) .sound-button.in-match { right: auto; left: calc(max(12px, env(safe-area-inset-left)) + 56px); } }
+@media (max-height: 520px) { body:has(.settings .menu) .sound-button { visibility: hidden; } }
+/* A small phone on its side has no room for its words beside the title. */
+@media (max-height: 520px) and (max-width: 800px) { .sound-button:not(.in-match) { min-width: 0; width: 48px; padding: 0; border-radius: 50%; } .sound-button b { display: none; } }

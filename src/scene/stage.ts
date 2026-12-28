@@ -10,9 +10,6 @@ export const worldToSquare = (x: number, z: number): Square | null => {
 }
 export const facing = (c: Color) => (c === 'w' ? Math.PI : 0)
 
-/** How far one side's floating ground has risen or sunk. Whoever stands on it moves along. */
-export const bob = (time: number, side: number) => Math.sin(time * 0.24 + (side > 0 ? 0 : 2)) * 0.7
-
 const query = (q: string) => typeof matchMedia !== 'undefined' && matchMedia(q)
 export const isSmall = () => innerWidth < 760 || !!(query('(pointer: coarse)') as MediaQueryList).matches
 
@@ -30,21 +27,36 @@ export const live = {
   lands: 0.75,
   settled: -1e9,
   /** Its moments when the piece comes alive for it, in the same seconds. */
-  alive: null as { type: PieceSymbol; wakes: number; goes: number; steps: number[]; blinks: number[]; /** From when until when it rolls. */ rolls: [number, number][]; /** When the two weapons meet. */ parry?: number; folds: number } | null,
+  alive: null as { type: PieceSymbol; wakes: number; goes: number; steps: number[]; blinks: number[]; /** From when until when it rolls. */ rolls: [number, number][]; folds: number; /** When the fallen one goes up in light. */ soars?: number } | null,
   /** Pieces that are off their squares as living bodies. */
   away: new Set<string>(),
   /** Seconds of play the pieces have acted out. */
   clock: 0,
   /** The capture being filmed: where the two meet, which way the blow goes, and from when until when, in seconds of `clock`. */
-  film: null as { at: THREE.Vector3; way: THREE.Vector3; /** Where all the other pieces stand. */ others: THREE.Vector3[]; from: number; until: number } | null,
+  film: null as { at: THREE.Vector3; way: THREE.Vector3; /** Where all the other pieces stand. */ others: THREE.Vector3[]; from: number; until: number; /** How much further off than usual. */ reach?: number; /** When the last blow falls: until then the view closes in on them. */ blow?: number; /** Only from the side that `way` turns to the viewer, and level with whoever stands there: for a face. */ front?: boolean } | null,
   /** A captured piece has turned to light at this place, and now goes to its seat. */
   felled: (_id: string, _at: THREE.Vector3) => {},
   /** A piece comes back from the stands as light, which reaches its square after this many seconds. */
   returns: (_id: string, _wait: number) => {},
+  /** Every piece forms on its square out of light that comes from its army. The first lands after `wait` seconds, the last `over` seconds later. */
+  muster: (_wait: number, _over: number) => {},
   /** A pawn has become something greater on this square. */
   risen: (_id: string, _type: PieceSymbol, _at: THREE.Vector3) => {},
-  /** Called when something heavy comes down on the board. */
-  quake: (_x: number, _z: number, _power: number) => {},
+  /** Called when something heavy comes down on the board. The greater the reach, the further it is felt. */
+  quake: (_x: number, _z: number, _power: number, _reach?: number) => {},
+  /** A gust from this place bends the pieces around it. */
+  gust: (_x: number, _z: number, _power: number) => {},
+  /** Something to be heard now: a name from `sound.ts`, where it is, how loud, and in how many seconds. */
+  hear: (_sound: string, _at?: { x: number; y: number; z: number } | null, _gain?: number, _wait?: number) => {},
+  /** Something out in the sky to be heard now. How much of it reaches the ear depends on how open the view is. */
+  sky: (_sound: string, _at: { x: number; y: number; z: number }, _gain?: number) => {},
+  /** Where the crystal prison hangs. */
+  prison: new THREE.Vector3(0, -99, 0),
+  /** Lightning struck here, in the sky. The greater the power, the louder its thunder. */
+  thunder: (_at: THREE.Vector3, _power: number) => {},
+  /** Where the viewer's eye is, and which way is right. */
+  eye: new THREE.Vector3(),
+  right: new THREE.Vector3(1, 0, 0),
   /** How hard the ground shakes now, 0 to about 1. */
   tremor: 0,
   cameraBusy: false,

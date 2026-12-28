@@ -1,3 +1,7 @@
 node_modules
 dist
 dist-preview
+# Private settings, and the story PDFs, which give away the endings.
+.env
+.env.*
+*.pdf

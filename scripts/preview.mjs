@@ -9,3 +9,7 @@ for (const folder of ['models', 'characters', 'story', 'war']) for (const f of r
   writeFileSync(file.replace(/\.(glb|bin)$/, '.json'), JSON.stringify({ glb: readFileSync(file, 'base64') }))
   rmSync(file)
 }
+// Such a host cannot put the game on a home screen, so nothing asks for the files of that.
+const page = `${out}/index.html`
+writeFileSync(page, readFileSync(page, 'utf8').replace(/^.*rel="(manifest|apple-touch-icon)".*\n/gm, ''))
+for (const f of ['app', 'app.webmanifest']) rmSync(`${out}/${f}`, { recursive: true, force: true })

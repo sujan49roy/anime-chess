@@ -36,17 +36,19 @@ interface Heap { at: [number, number, number]; size: number; dark: boolean; cell
 function layout(): Heap[] {
   const r = (n: number) => { const s = Math.sin(n * 91.7) * 43758.5; return s - Math.floor(s) }, list: Heap[] = []
   for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * Math.PI * 2 + r(i) * 0.16, d = 118 + r(i + 40) * 52
-    list.push({ at: [Math.sin(a) * d, -40 + r(i + 80) * 17, Math.cos(a) * d], size: 84 + r(i + 120) * 46, dark: Math.cos(a) < 0, cell: i % 4, thick: 0.96 })
+    const a = (i / 30) * Math.PI * 2 + (r(i) - 0.5) * 0.42, d = 112 + r(i + 40) * 74
+    list.push({ at: [Math.sin(a) * d, -46 + r(i + 80) ** 2 * 34, Math.cos(a) * d], size: 62 + r(i + 120) * 84, dark: Math.cos(a) < 0, cell: i % 4, thick: 0.96 })
   }
   // In front of the giants, hiding where they end.
-  for (let i = 0; i < 12; i++) { const s = i % 2 ? -1 : 1, k = i >> 1; list.push({ at: [-100 - (k % 3) * 7, -6 + (k % 3) * 5 - (k > 3 ? 8 : 0), s * (26 + k * 13)], size: 52 + (k % 3) * 13, dark: s < 0, cell: (i * 3) % 4, thick: 0.92 }) }
-  for (let i = 0; i < 14; i++) { const s = i % 2 ? -1 : 1, k = i >> 1, a = (k / 6 - 0.5) * 2.5; list.push({ at: [Math.sin(a) * (74 + (k % 3) * 9), -27 + ((k * 11) % 5) * 4.5, Math.cos(a) * (74 + (k % 3) * 9) * s], size: 34 + (k % 3) * 12, dark: s < 0, cell: (i + k) % 4, thick: 0.8 }) }
+  for (let i = 0; i < 12; i++) { const s = i % 2 ? -1 : 1, k = i >> 1; list.push({ at: [-100 - (k % 3) * 7 + (r(i + 300) - 0.5) * 9, -6 + (k % 3) * 5 - (k > 3 ? 8 : 0) + (r(i + 310) - 0.5) * 9, s * (26 + k * 13) + (r(i + 320) - 0.5) * 12], size: 46 + (k % 3) * 13 + r(i + 330) * 18, dark: s < 0, cell: (i * 3) % 4, thick: 0.92 }) }
+  for (let i = 0; i < 14; i++) { const s = r(i + 340) < 0.42 ? 1 : -1, k = i >> 1, a = (r(i + 350) - 0.5) * 2.7, d = 72 + r(i + 360) * 30; list.push({ at: [Math.sin(a) * d, -30 + r(i + 370) * 21, Math.cos(a) * d * s], size: 22 + r(i + 380) ** 2 * 44, dark: s < 0, cell: (i + k) % 4, thick: 0.8 }) }
   // Beyond them the sky goes on: a wide sea of cloud below and great towers far out.
   for (let i = 0; i < 34; i++) {
     const a = (i / 34) * Math.PI * 2 + r(i + 200) * 0.18, low = i % 3 === 0, d = low ? 60 + r(i + 210) * 150 : 215 + r(i + 220) * 110
     list.push({ at: [Math.sin(a) * d, low ? -118 - r(i + 230) * 30 : -70 + r(i + 240) * 130, Math.cos(a) * d], size: 120 + r(i + 250) * 100, dark: Math.cos(a) < 0, cell: i % 4, thick: 0.94 })
   }
+  // Nothing taller than their waists stands between the arena and the two giants.
+  for (const c of list) if (c.at[0] < -90 && Math.abs(c.at[2]) < -c.at[0] * 0.75) c.at[1] = Math.min(c.at[1], 2 - c.size * 0.42)
   return list.sort((a, b) => Math.hypot(...b.at) - Math.hypot(...a.at))
 }
 
@@ -72,8 +74,10 @@ export function Clouds() {
           at.xy += position.xy * vec2(spot.w, spot.w * .72);
           vUv = (vec2(mod(kind.y, 2.), floor(kind.y / 2.)) + vec2(uv.x * flip + (1. - flip) * .5, uv.y)) * .5;
           // Heaps thin out before the view reaches them, so none ever pops or fills the screen.
-          look = vec4(kind.x, kind.w, kind.z * smoothstep(spot.w * .45, spot.w * 1.1, -at.z), 0.);
-          flash = bolt * exp(-acos(clamp(dot(normalize(c), struck), -1., 1.)) * 2.6) + clash * exp(-distance(c, vec3(-118., 44., 0.)) / 42.);
+          look = vec4(kind.x, kind.w, kind.z * smoothstep(spot.w * .8, spot.w * 1.9, -at.z), 0.);
+          // Large ones never come between the viewer and the arena.
+          look.z *= mix(1., smoothstep(.80, 1., -at.z / length(cameraPosition)), smoothstep(40., 80., spot.w));
+          flash = bolt * exp(-acos(clamp(dot(normalize(c), struck), -1., 1.)) * 2.6) + clash * exp(-distance(c, vec3(-190., 30., 0.)) / 70.);
           gl_Position = projectionMatrix * at;
         }`,
       fragmentShader: /* glsl */ `uniform sampler2D map; varying vec2 vUv; varying vec4 look; varying float flash;
@@ -81,7 +85,7 @@ export function Clouds() {
           vec4 t = texture2D(map, vUv); float a = t.a * look.z; if (a < .01) discard;
           float l = smoothstep(.12, .86, t.r);
           vec3 day = mix(mix(vec3(.74, .62, .76), vec3(.90, .74, .74), look.y), mix(vec3(1., .93, .85), vec3(1., .97, .92), look.y), l) + vec3(.10, .06, .0) * t.g * l;
-          vec3 ember = mix(vec3(.36, .18, .48), vec3(.68, .15, .22), step(.55, look.y));
+          vec3 ember = mix(vec3(.36, .18, .48), vec3(.56, .30, .56), step(.55, look.y));
           vec3 night = mix(vec3(.050, .022, .085), ember * .92, l * l) + ember * .30 * t.g * l;
           vec3 c = mix(day, night, look.x);
           c += mix(vec3(.12, .09, .02), vec3(.62, .46, .92), look.x) * flash * (.25 + l);

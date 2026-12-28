@@ -1,0 +1,6 @@
+Every recording here is CC0 1.0 (public domain): free to use, also in a sold game, with no credit needed.
+Cut, slowed and echoed for the story from:
+- Authors on OpenGameArt (opengameart.org): laugh, splash, bell, paper, rain
+- SFX Kit by Wyzowl: quill
+Taken from the npm packages game-sound-effects 0.2.6 and @fastmotion/sfx 0.7.0, whose sounds are published under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/

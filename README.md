@@ -1,6 +1,6 @@
 # Anime chess
 
-A 3D chess game for the browser: a walk past pictures of its story, a flight through the clouds, and a floating colosseum of carved stone between a sky of light and a sky of darkness. Play a friend online, the computer, or someone on the same screen.
+A 3D chess game for the browser: a walk past pictures of its story, a flight through the clouds, and a floating colosseum of carved stone between a sky of light and a sky of darkness. Play a friend online or the computer.
 
 ## Run it
 
@@ -30,12 +30,16 @@ To see how many matches a server can carry, start it with `LOADTEST=1 npm start`
 
 - `src/game`: rules, computer opponent, messages shared with the server
 - `src/scene`: skies, floating realms, 3D figures, arena, board, pieces, particles, camera
-  - `Arena.tsx` the island and its walls, `Islets.tsx` the courts' floating platforms, `Relics.tsx` the Astral Crown, the crystal prison and the children, `Titans.tsx` the battle in the sky, `Clouds.tsx`, `Contact.tsx` the shadows under the pieces, `Fallen.tsx` the captured pieces in the stands and the light that carries them
-- `src/ui`: opening, clouds, score bar, settings, panels
+  - `Arena.tsx` the island and its walls, `Islets.tsx` the courts' floating platforms, `drift.ts` how they sail, `field.ts` the fighters on the battleground at the end of the road, `volleys.ts` the fire, arrows and lightning thrown across the sky, `far.ts` lighter shapes for things far off, `Relics.tsx` the Astral Crown, the crystal prison and the children, `tour.ts` the drone flight in after a story, `Titans.tsx` the Celestial and the Abyssal Titan with their blades locked in the sky, `Gods.tsx` the two gods beyond the courts, `moonlord.ts` the giant bishop behind Black, `giant.ts` what the other one is made of, `Clouds.tsx`, `Dust.tsx` cosmic dust and the belt of rock, `SkyPowers.tsx` the power of each figure in the sky, `Contact.tsx` the shadows under the pieces, `Fallen.tsx` the captured pieces in the stands and the light that carries them
+- `public/sounds`: all sounds, in five packs, one for each part of the game, and the music as finished recordings; every recording in them is CC0 (`SOURCES.txt` lists each one and where it comes from)
+- `src/sound.ts`: which sound belongs to what happens in the match, the arena and the sky; `src/story/sounds.ts` does the same for every story scene, and `src/story/foley.ts` hears footsteps, hooves and cloth in how people move
+- `src/audio`: `balance.ts` is the mix (which part each sound plays, how loud a part is, how much is heard at once), `engine.ts` plays the sounds, `score.ts` the music, which is written down in `pieces.ts`
+- `scripts/sounds.py`: makes the packs again from the free recordings; `scripts/sounds/recipes.py` says how each sound is built. `scripts/music.mjs` plays the written music and saves it in `public/sounds/music`
+- `src/ui`: opening, clouds, settings, score, panels
   - `Landing.tsx` and `landing.css` the opening: scrolling walks to story mode, zooming in (wheel up at the start, pinch, double click or +) flies to the match panel
 - `public/opening`: the story pictures on the road, the comic page behind it and the view it dives into
-- `src/characters.ts`: the twelve characters and where they float
-- `public/characters`: the same characters as moving 3D models (GLB, shrunk by `scripts/characters.mjs`) and as pictures (cut from the character sheets by `scripts/cast.py`)
+- `src/characters.ts`: the twelve characters, how large they are and where they float; the two sides differ on purpose
+- `public/characters`: the same characters the two titans and the lord of the moon as moving 3D models (GLB, shrunk by `scripts/characters.mjs`) and as pictures (cut from the character sheets by `scripts/cast.py`)
 - `public/models`: the 3D pieces and board (GLB), and the living bodies the pieces turn into when they move (`steed.glb` and `alive-*.glb`, made by `scripts/alive.mjs`)
 - `src/story` and `public/story`: story mode, with its own scenes and models. It is loaded only when it is opened
 - `public/textures`: carved relief for the stone, gold and rock (made by `scripts/textures.py`)

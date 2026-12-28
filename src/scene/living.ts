@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Color, PieceSymbol } from '../game/rules'
 import { loadFile } from './gltf'
+import type { Dread } from './dread'
 import type { Part, PieceModel } from './models'
 import type { Particles } from './particles'
 
@@ -12,22 +13,28 @@ import type { Particles } from './particles'
  */
 
 /** Seconds from the start of the move: light, body stands, sets off, strikes, arrives, folds up, is porcelain, light gone. */
-export interface Beats { change: number; open: number; go: number; hit: number; land: number; fold: number; set: number; end: number; /** When each foot comes down. */ steps: number[]; /** When the one attacked strikes back, and is turned aside. */ parry?: number; /** When it vanishes and appears again, for one that teleports. */ blinks?: number[] }
+export interface Beats { change: number; open: number; go: number; hit: number; land: number; fold: number; set: number; end: number; /** When each foot comes down. */ steps: number[]; /** Each time the weapons of the two meet before the last blow. */ clashes?: number[]; /** When it vanishes and appears again, for one that teleports. */ blinks?: number[] }
 
-/** How someone struck down leaves the board: seconds until all light, how high and how far thrown, how far it tips over and turns. */
+/** How someone struck down is thrown: for how many seconds, how high and how far thrown, how far it tips over and turns. */
 interface Fall { life: number; up: number; back: number; tip: number; spin: number; /** Lifted and held in the air instead of thrown. */ held?: boolean }
 export const FALLS: Record<PieceSymbol, Fall> = {
-  p: { life: 1, up: 0.28, back: 0.5, tip: -1.4, spin: 0.3 },
-  n: { life: 0.95, up: 0.8, back: 1.25, tip: -2.4, spin: 0.7 },
-  b: { life: 1.15, up: 0.95, back: 0.3, tip: -0.45, spin: 1.1, held: true },
-  r: { life: 1, up: 1.7, back: 1.5, tip: -5.4, spin: 0.9 },
-  q: { life: 1.2, up: 1.15, back: 0.15, tip: -0.3, spin: 4.6, held: true },
-  k: { life: 1.05, up: 0.7, back: 1.05, tip: -1.7, spin: -0.5 },
+  p: { life: 1.25, up: 0.34, back: 0.55, tip: -1.4, spin: 0.3 },
+  n: { life: 1.3, up: 0.95, back: 1.25, tip: -2.4, spin: 0.7 },
+  b: { life: 1.9, up: 1.05, back: 0.3, tip: -0.45, spin: 1.1, held: true },
+  r: { life: 1.35, up: 1.8, back: 1.5, tip: -5.4, spin: 0.9 },
+  q: { life: 2, up: 1.25, back: 0.15, tip: -0.3, spin: 5.4, held: true },
+  k: { life: 1.35, up: 0.9, back: 1.05, tip: -1.7, spin: -0.5 },
 }
+/** Seconds in which the body turns into bright particles, and the share of the throw after which that begins. */
+const FADE = 1.3, LOOSE = 0.7
+/** Seconds from the last blow until nothing but light is left. */
+export const gone = (by: PieceSymbol) => FALLS[by].life * LOOSE + FADE
 /** Height of a body's middle, in squares. */
 const MIDDLE = 0.62
 /** What awaits a piece that is about to be taken. */
-export interface Fate { by: PieceSymbol; /** Which way the blow drives it. */ way: THREE.Vector3; struck: number; parry: number | null; faces: number }
+export interface Fate { by: PieceSymbol; /** Which way the blow drives it. */ way: THREE.Vector3; struck: number; clashes: number[]; faces: number }
+/** A part played outside of any move. Moves the body, and says what its limbs do. */
+export type Role = (t: number, body: THREE.Group) => { /** When its weapon strikes. */ blows: number[]; /** How far the weapon is raised. */ guard: number; /** How loosely the legs hang or stumble. */ loose: number; /** What fear does to a king. */ dread?: Dread }
 
 const { clamp, smoothstep } = THREE.MathUtils
 export const V = () => new THREE.Vector3()
@@ -45,6 +52,8 @@ const FORMS: [PieceSymbol, string, string][] = [
 ]
 async function loadForm(file: string, along: string): Promise<Form> {
   const { scene, animations, parser } = await loadFile(`models/${file}.glb`)
+  // The king has one more motion, for the end of a match.
+  if (file === 'alive-king') await loadFile('models/despair.glb').then((d) => animations.push(...d.animations), (e) => console.warn('Could not load despair.glb.', e))
   let skin: THREE.SkinnedMesh | undefined
   scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skin = o })
   if (!skin) throw new Error(`${file}.glb holds no body`)
@@ -199,6 +208,8 @@ export abstract class Living {
   protected rolls = false
   private piece = new THREE.Group()
   protected skin: THREE.SkinnedMesh
+  /** The halo around the body. */
+  protected shell: THREE.SkinnedMesh
   private glow: Glow
   private ground: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private beams: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
@@ -235,7 +246,7 @@ export abstract class Living {
     }
     this.skin.customDepthMaterial = shade
     this.skin.castShadow = this.skin.receiveShadow = true
-    const shell = new THREE.SkinnedMesh(skin.geometry, halo(glow, true))
+    const shell = this.shell = new THREE.SkinnedMesh(skin.geometry, halo(glow, true))
     shell.bind(this.skeleton, new THREE.Matrix4())
     this.skin.frustumCulled = shell.frustumCulled = false
     this.skin.add(shell)
@@ -267,7 +278,9 @@ export abstract class Living {
     this.heart.copy(at); this.body.position.copy(at); this.body.rotation.set(0, home, 0)
     this.group.visible = true
   }
-  hide() { this.group.visible = false; this.rider = null; this.fate = null }
+  hide() { this.group.visible = false; this.rider = null; this.fate = null; this.part = null; this.unmask() }
+  /** Takes off whatever it wears for one part only. */
+  protected unmask() {}
 
   /** While the player holds the piece, it stays on its square and fills with light. */
   hold(id: string, at: THREE.Vector3, home: number, delta: number) {
@@ -280,7 +293,7 @@ export abstract class Living {
   begin(id: string, from: THREE.Vector3, to: THREE.Vector3, home: number, foe: THREE.Vector3 | null, via: THREE.Vector3[] = []) {
     const lead = this.rider === id ? this.clock : 0
     this.show(id, from, home)
-    this.fate = null
+    this.fate = this.part = null
     this.to.copy(to); this.foe = foe; this.via = via
     this.beats = this.plan(foe)
     this.wake()
@@ -292,29 +305,53 @@ export abstract class Living {
   face(id: string, at: THREE.Vector3, home: number, fate: Fate) {
     this.show(id, at, home)
     this.to.copy(at); this.foe = null; this.via = []
-    this.beats = { change: 0.62, open: 1.08, go: 1.3, hit: 1e4, land: 1e4, fold: 1e4, set: 1e4 + 1, end: 1e4 + 2, steps: [] }
+    this.beats = { change: 0.8, open: 1.5, go: 1.8, hit: 1e4, land: 1e4, fold: 1e4, set: 1e4 + 1, end: 1e4 + 2, steps: [] }
     this.wake()
-    this.fate = fate
+    this.fate = fate; this.part = null
   }
+  /** It wakes to play a part, from its own square and in its own time. */
+  protected part: Role | null = null
+  perform(id: string, at: THREE.Vector3, home: number, beats: Beats, part: Role, lost?: [from: number, until: number]) {
+    this.show(id, at, home)
+    this.to.copy(at); this.foe = null; this.via = []
+    this.beats = beats; this.lost = lost
+    this.wake()
+    this.fate = null; this.part = part
+  }
+  /** From when until when it goes up in light, if it does. */
+  private lost?: [from: number, until: number]
   /** Where the body is while it faces its attacker and falls. Says how far it has fallen, from 0 to 1. */
   protected fall(t: number) {
-    const { by, way, struck, parry, faces } = this.fate!, f = FALLS[by], { body, from, home } = this, k = clamp((t - struck) / f.life, 0, 1)
+    const { by, way, struck, clashes, faces } = this.fate!, f = FALLS[by], { body, from, home } = this, k = clamp((t - struck) / f.life, 0, 1)
     const turned = home + Math.atan2(Math.sin(faces - home), Math.cos(faces - home)) * smoothstep(t, this.beats.change, this.beats.open + 0.1)
-    // It starts back as it sees them come, and leans into its own blow.
-    const start = 0.12 * smoothstep(t, 1, 1.25) * (1 - smoothstep(t, 1.3, 1.6)), lunge = parry === null ? 0 : 0.2 * Math.exp(-(((t - parry) / 0.16) ** 2))
+    // It starts back trembling as it sees them come, finds its courage, and leans into its own blows.
+    const { open } = this.beats, fear = smoothstep(t, open - 0.15, open + 0.1) * (1 - smoothstep(t, open + 0.3, open + 0.7)), start = 0.14 * fear
+    const lunge = clashes.reduce((sum, c) => sum + 0.2 * Math.exp(-(((t - c + 0.04) / 0.13) ** 2)) - 0.09 * Math.exp(-(((t - c - 0.17) / 0.12) ** 2)), 0)
     const thrown = 1 - (1 - k) ** 2, high = f.held ? f.up * (1 - (1 - k) ** 3) : 4 * f.up * k * (1 - k), tip = f.tip * (f.held ? smoothstep(k, 0, 0.5) : smoothstep(k, 0, 0.85))
     // It turns over around its own middle, which sinks as it comes to lie down.
     const yaw = turned + f.spin * thrown, lying = Math.min(1, Math.abs(Math.sin(tip))) * (f.held ? 0 : 0.4), middle = MIDDLE - lying * (1 - Math.min(1, high)), far = f.back * thrown + start - lunge
-    body.rotation.set(tip, yaw, 0, 'YXZ')
-    body.position.set(from.x + way.x * far - Math.sin(yaw) * Math.sin(tip) * MIDDLE, high + middle - Math.cos(tip) * MIDDLE, from.z + way.z * far - Math.cos(yaw) * Math.sin(tip) * MIDDLE)
+    // Turning to light it weighs nothing any more, and drifts up.
+    const rise = 0.7 * this.fading(t) ** 1.5
+    body.rotation.set(tip - 0.1 * fear, yaw + Math.sin(t * 43) * 0.035 * fear, 0, 'YXZ')
+    body.position.set(from.x + way.x * far - Math.sin(yaw) * Math.sin(tip) * MIDDLE, high + rise + middle - Math.cos(tip) * MIDDLE, from.z + way.z * far - Math.cos(yaw) * Math.sin(tip) * MIDDLE)
     this.heart.set(from.x + way.x * far, 0, from.z + way.z * far)
     return k
   }
   /** Those who fall go up in light. */
-  private fading(t: number) { const f = this.fate!, { life } = FALLS[f.by]; return smoothstep(t, f.struck + life * 0.42, f.struck + life) }
+  private fading(t: number) {
+    const f = this.fate
+    if (!f) return this.lost ? smoothstep(t, ...this.lost) : 0
+    return smoothstep(t, f.struck + FALLS[f.by].life * LOOSE, f.struck + gone(f.by))
+  }
+  /** Its power gathers before the last blow, from 0 to 1. */
+  protected surge(t: number) {
+    const all = this.fate?.clashes ?? this.beats.clashes, hit = this.fate?.struck ?? this.beats.hit
+    if (!all?.length) return 0
+    return Math.max(smoothstep(t, all.at(-1)! - 0.1, hit - 0.15) * (1 - smoothstep(t, hit, hit + 0.4)), ...all.map((c) => 0.7 * Math.exp(-(((t - c) / 0.14) ** 2))))
+  }
 
   /** The beats a move would have, without making it. */
-  rehearse(from: THREE.Vector3, to: THREE.Vector3, home: number, foe: THREE.Vector3 | null) {
+  rehearse(from: THREE.Vector3, to: THREE.Vector3, home: number, foe: THREE.Vector3 | null, _via?: THREE.Vector3[]) {
     const was = [this.from.clone(), this.to.clone()], { home: h, foe: f, via } = this
     this.via = []
     this.from.copy(from); this.to.copy(to); this.home = home
@@ -329,7 +366,8 @@ export abstract class Living {
     const delta = Math.max(0, t - this.clock)
     this.clock = t
     this.act(t, delta)
-    if (!this.rolls && !this.fate) this.heart.copy(this.body.position)
+    if (this.part) this.heart.set(this.body.position.x, 0, this.body.position.z)
+    else if (!this.rolls && !this.fate) this.heart.copy(this.body.position)
     this.dress(t, delta)
   }
 
@@ -339,12 +377,12 @@ export abstract class Living {
     const waking = smoothstep(t, 0, k.change * 0.6), cooling = 1 - smoothstep(t, k.set, k.end)
     // Bright while it changes, a faint edge of light while it moves.
     const change = smoothstep(t, k.change * 0.5, k.change + 0.18 * out) * (1 - smoothstep(t, k.change + 0.64 * out, k.open + 0.55 * out)), home = smoothstep(t, k.fold - 0.25 * back, k.fold + 0.33 * back) * cooling
-    g.heat.value = Math.max(waking * 0.6 * (1 - smoothstep(t, k.change + 0.73 * out, Math.max(k.go, k.open + 0.2))), change * 0.85, home * 0.85, this.aura * smoothstep(t, k.change, k.open) * cooling)
+    g.heat.value = Math.max(waking * 0.6 * (1 - smoothstep(t, k.change + 0.73 * out, Math.max(k.go, k.open + 0.2))), change * 0.85, home * 0.85, this.aura * smoothstep(t, k.change, k.open) * cooling, 0.62 * this.surge(t))
     g.climb.value = Math.min(1, t / (k.change + 0.05))
     g.unfold.value = smoothstep(t, k.change, k.open + 0.05) * (1 - smoothstep(t, k.fold, k.set - 0.08 * back))
     g.melt.value = smoothstep(t, k.change + 0.07 * out, k.change + 0.69 * out) * (1 - smoothstep(t, k.set - 0.6 * back, k.set - 0.07 * back))
     g.dress.value = clamp((t - k.change - 0.58 * out) / out, 0, 1) * (1 - clamp((t - k.fold + 0.23 * back) / (0.6 * back), 0, 1))
-    const lost = g.away.value = this.fate ? this.fading(t) : this.away(t)
+    const passing = !!this.fate || !!(this.part && this.lost), lost = g.away.value = passing ? this.fading(t) : this.away(t)
     this.skin.visible = t > k.change && t < k.set && lost < 0.99
     this.skin.castShadow = lost < 0.6
     this.piece.visible = g.melt.value < 1
@@ -354,7 +392,7 @@ export abstract class Living {
     this.ground.position.x = x; this.ground.position.z = z
     near.time.value = t
     near.glow.value = Math.max(waking * (1 - smoothstep(t, k.go - 0.1, k.go + 0.1)), smoothstep(t, k.land - 0.12, k.land + 0.05) * cooling) * (0.45 + 0.55 * g.heat.value) * clamp(1 - y, 0, 1) + 1.4 * Math.min(1, lost * 2) * (1 - lost * 0.5)
-    const ring = (start: number, length = 0.85) => (t < start || t > start + length ? -1 : (t - start) / length)
+    const ring = (start: number, length = 1.1) => (t < start || t > start + length ? -1 : (t - start) / length)
     near.rings.value.set(t < k.go ? ring(k.change * 0.68) : ring(k.blinks?.findLast((b) => b <= t) ?? Infinity, 0.7), ring(k.change + 0.25 * out), ring(k.land, 0.7), ring(k.set - 0.12))
     this.beams.position.set(x, 0, z)
     this.beams.material.uniforms.time.value = t
@@ -363,11 +401,11 @@ export abstract class Living {
 
     this.owed += Math.min(delta, 0.1)
     for (; this.owed > 1 / 60; this.owed -= 1 / 60) {
-      if (this.fate && lost > 0.02 && lost < 0.98) fx.ascend(x, body.position.y, z, c)
+      if (passing && lost > 0.02 && lost < 0.98) fx.ascend(x, body.position.y, z, c)
       if (t < k.change + 0.8 * out) fx.rise(x, z, c, t < k.change * 0.6 ? 2 : 5)
       if (t > k.change && t < k.open) fx.unfurl(x, z, c, 3)
       if (t > k.fold - 0.1 && t < k.set - 0.25 * back) fx.gather(x, z, c, 6)
-      if (!this.fate) this.shed(t)
+      if (!this.fate && !this.part) this.shed(t)
     }
   }
 }

@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { calm } from '../settings'
 import { figure } from './figures'
 import { crystal, marble, pulse, weather } from './materials'
+import { boulder } from './rocks'
 import { isSmall, live } from './stage'
 
 /** The floor lies this far below the board, which stands on its dais. */
@@ -339,11 +340,11 @@ function island(group: THREE.Group, clock: { value: number }) {
   group.add(mist)
 
   // Loose rocks: a near layer that slides past quickly, and a ring close to the island.
-  const loose = Array.from({ length: 40 }, (_, i) => {
-    const near = i > 25, a = i * 2.4, r = near ? 43 + (i % 5) * 4 : 25 + (i % 5) * 3.2, s = near ? 1 + (i % 4) * 0.7 : 0.5 + (i % 4) * 0.55
+  const loose = Array.from({ length: 22 }, (_, i) => {
+    const near = i > 15, a = i * 2.4, r = near ? 43 + (i % 5) * 4 : 25 + (i % 5) * 3.2, s = near ? 1 + (i % 4) * 0.7 : 0.5 + (i % 4) * 0.55
     return new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, near ? -20 + ((i * 7) % 11) : -9 - ((i * 5) % 13), Math.sin(a) * r), new THREE.Quaternion().setFromEuler(new THREE.Euler(i, i * 2, i * 3)), new THREE.Vector3(s, s * 1.4, s))
   })
-  const stones = instances(new THREE.IcosahedronGeometry(1, 0), weather(new THREE.MeshStandardMaterial({ color: '#8d6a80', roughness: 0.9, flatShading: true }), { carving: 'rock', scale: 0.16, haze: 0.5, glow: 1.1 }), loose, false)
+  const stones = instances(boulder(5), weather(new THREE.MeshStandardMaterial({ color: '#8c8078', roughness: 0.94, envMapIntensity: 0.6 }), { carving: 'rock', scale: 0.16, depth: 1.25, haze: 0.4, glow: 0.5 }), loose, false)
   group.add(stones)
   return { stones, mist }
 }

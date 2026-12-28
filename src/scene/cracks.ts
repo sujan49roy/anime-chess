@@ -5,9 +5,12 @@ export class Cracks {
   readonly marks: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[]
   private born: number[] = []
   private next = 0
-  constructor(tint: THREE.Color) {
+  private life: number
+  /** `size` is how many times wider than one stride the cracks reach. */
+  constructor(tint: THREE.Color, size = 1, count = 4, life = 1.1) {
+    this.life = life
     const plane = new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2)
-    this.marks = [0, 1, 2, 3].map((i) => {
+    this.marks = Array.from({ length: count }, (_, i) => {
       const m = new THREE.Mesh(plane, new THREE.ShaderMaterial({
         uniforms: { tint: { value: tint }, age: { value: 0 }, seed: { value: 0 } },
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -28,7 +31,7 @@ export class Cracks {
             if (l < .004) discard; gl_FragColor = vec4(tint * l, 1.);
           }`,
       }))
-      m.position.y = 0.015 + i * 0.0008; m.renderOrder = 1; m.visible = false
+      m.scale.setScalar(size); m.position.y = 0.015 + i * 0.0008; m.renderOrder = 1; m.visible = false
       return m
     })
   }
@@ -39,6 +42,6 @@ export class Cracks {
     m.material.uniforms.seed.value = i + ((t * 7) % 5); m.material.uniforms.age.value = 0
   }
   age(t: number) {
-    this.marks.forEach((m, i) => { if (m.visible) { const age = m.material.uniforms.age.value = (t - this.born[i]) / 1.1; if (age >= 1) m.visible = false } })
+    this.marks.forEach((m, i) => { if (m.visible) { const age = m.material.uniforms.age.value = (t - this.born[i]) / this.life; if (age >= 1) m.visible = false } })
   }
 }

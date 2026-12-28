@@ -52,6 +52,8 @@ export class Game {
 
   get turn(): Color { return this.chess.turn() }
   get inCheck() { return this.chess.inCheck() }
+  /** The pieces that attack the king of the side to move. */
+  get checkers(): Square[] { return this.inCheck ? this.chess.attackers(this.king(this.turn).square!, other(this.turn)) : [] }
   get repetitions() { return this.seen.get(this.key()) ?? 1 }
   at(square: Square) { return this.pieces.find((p) => p.square === square) }
   king(color: Color) { return this.pieces.find((p) => p.type === 'k' && p.color === color)! }

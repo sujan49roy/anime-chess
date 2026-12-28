@@ -5,6 +5,8 @@ import { StoryHost } from './story/StoryHost'
 import { Hud } from './ui/Hud'
 import { Landing } from './ui/Landing'
 import { Passage } from './ui/Passage'
+import { Words } from './ui/Words'
+import { SoundButton } from './ui/SoundButton'
 
 export function App() {
   const phase = useStore((s) => s.phase)
@@ -13,7 +15,8 @@ export function App() {
   return (
     <>
       <World onReady={onReady} />
-      {phase === 'landing' ? <Landing /> : <Hud />}
+      {phase === 'landing' ? <Landing /> : <><Hud /><Words /></>}
+      <SoundButton />
       <Passage ready={ready} />
       <StoryHost />
     </>

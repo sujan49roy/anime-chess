@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStory } from '../story/progress'
 import { playSide } from '../story/StoryHost'
+import { after, now } from '../clock'
 import { ONLINE_READY } from '../game/online'
 import { other, type Color, type PieceSymbol, type Promotion } from '../game/rules'
 import { live } from '../scene/stage'
+import { canTurn, sideways } from '../phone'
 import { useSettings } from '../settings'
 import { actions, useStore, type Level } from '../store'
 
@@ -43,43 +45,55 @@ function useStatus(names: Record<Color, string>) {
   return check ? `Check. ${turnText}` : turnText
 }
 
-function Score() {
-  const names = useNames(), status = useStatus(names)
-  const alert = useStore((s) => !!s.check && !s.result)
+/** Points, captured pieces, wins and whose turn it is, for whoever asks to see them. */
+function Score({ close }: { close(): void }) {
+  const names = useNames(), status = useStatus(names), alert = useStore((s) => !!s.check && !s.result), box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const outside = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close() }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    addEventListener('pointerdown', outside, true); addEventListener('keydown', key)
+    return () => { removeEventListener('pointerdown', outside, true); removeEventListener('keydown', key) }
+  }, [close])
   return (
-    <header className="score">
+    <section className="score" role="dialog" aria-label="Score" ref={box}>
       <Side color="w" name={names.w} />
-      <p className={alert ? 'status alert' : 'status'} role="status">{status}</p>
+      <p className={alert ? 'status alert' : 'status'}>{status}</p>
       <Side color="b" name={names.b} />
-    </header>
+      <button className="plain" autoFocus onClick={close}>Close</button>
+    </section>
   )
 }
+/** The turn is read out to those who listen to the page; the screen itself stays clear. */
+function Spoken() { return <p className="hidden" role="status">{useStatus(useNames())}</p> }
 
+const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const
+
+/** The player first chooses whom to play, and then presses Play. */
 function Start() {
-  const [level, setLevel] = useState<Level>(useStore.getState().level)
+  const [rival, setRival] = useState<'friend' | 'computer'>(ONLINE_READY ? 'friend' : 'computer'), [level, setLevel] = useState<Level>(useStore.getState().level), [side, setSide] = useState<Color>(useStore.getState().side)
   const notice = useStore((s) => s.notice)
   return (
-    <section className="panel start" aria-label="Choose a match">
+    <form className="panel start" aria-label="Choose a match" onSubmit={(e) => { e.preventDefault(); if (rival === 'friend') actions.goOnline(null); else actions.start('computer', level, side) }}>
       <h2>Choose a match</h2>
       {notice && <p className="notice" role="alert">{notice}</p>}
-      <div className="choice">
-        <button className="gold" disabled={!ONLINE_READY} onClick={() => actions.goOnline(null)}>Play a friend online</button>
-        <p>{ONLINE_READY ? 'You get a link to send them.' : 'Works once the game server is hosted.'}</p>
-      </div>
-      <div className="choice">
-        <button onClick={() => actions.start('computer', level)}>Play the computer</button>
-        <fieldset>
-          <legend className="hidden">Computer level</legend>
-          {(['easy', 'medium', 'hard'] as const).map((l) => (
-            <label key={l}><input type="radio" name="level" checked={level === l} onChange={() => setLevel(l)} /><span>{l[0].toUpperCase() + l.slice(1)}</span></label>
-          ))}
-        </fieldset>
-      </div>
-      <div className="choice">
-        <button onClick={() => actions.start('friend')}>Share this screen</button>
-        <p>Two players take turns here.</p>
-      </div>
-    </section>
+      <fieldset className="rivals">
+        <legend className="hidden">Who you play</legend>
+        <label><input type="radio" name="rival" checked={rival === 'friend'} disabled={!ONLINE_READY} onChange={() => setRival('friend')} />
+          <span><b>A friend, online</b><small>{ONLINE_READY ? 'You get a link to send them.' : 'Works once the game server is hosted.'}</small></span></label>
+        <label><input type="radio" name="rival" checked={rival === 'computer'} onChange={() => setRival('computer')} />
+          <span><b>The computer</b><small>You choose your side.</small></span></label>
+      </fieldset>
+      {rival === 'computer' && <fieldset className="sides">
+        <legend className="hidden">Your side</legend>
+        {(['w', 'b'] as const).map((c) => <label key={c}><input type="radio" name="side" checked={side === c} onChange={() => setSide(c)} /><span><i className={c} aria-hidden="true">♚︎</i>{SIDE[c]}</span></label>)}
+      </fieldset>}
+      {rival === 'computer' && <fieldset className="levels">
+        <legend className="hidden">Computer level</legend>
+        {LEVELS.map(([l, name]) => <label key={l}><input type="radio" name="level" checked={level === l} onChange={() => setLevel(l)} /><span>{name}</span></label>)}
+      </fieldset>}
+      <button className="gold play">Play</button>
+      {canTurn() ? <button type="button" className="plain turn" onClick={() => void sideways()}>Turn sideways and fill the screen</button> : <small className="turn">Turn your phone sideways for a wider view.</small>}
+    </form>
   )
 }
 
@@ -124,7 +138,7 @@ function Over() {
   const side = useStory((s) => s.side) // a match of the story can be tried again from the other side
   const [seen, setSeen] = useState(false)
   // Let the last move and the falling embers play out first.
-  useEffect(() => { const t = setTimeout(() => setSeen(true), Math.max(2200, live.settled - performance.now() + 600)); return () => clearTimeout(t) }, [])
+  useEffect(() => after(Math.max(useSettings.getState().calm ? 1200 : 2200, live.settled - now() + 600), () => setSeen(true)), [])
   if (!result || !seen) return null
   const by = result.by === 'agreement' ? 'You agreed a draw.' : `By ${result.by}.`
   const title = !result.winner ? 'It’s a draw' : names[result.winner] === 'You' ? 'You win' : `${names[result.winner]} wins`
@@ -142,6 +156,34 @@ function Over() {
   )
 }
 
+/** Says in large letters what has just happened to a king, once the move that did it has landed. */
+function Herald() {
+  const names = useNames(), { move, check, result, mode } = useStore()
+  const [shown, setShown] = useState<{ title: string; line: string; tone: string; seq: number } | null>(null)
+  const latest = useRef(names)
+  latest.current = names
+  useEffect(() => {
+    setShown(null)
+    if (!mode || (!check && !result)) return
+    const { turn } = useStore.getState(), you = (c: Color) => latest.current[c] === 'You'
+    const say = result?.by === 'checkmate' ? { title: 'Checkmate', line: you(result.winner!) ? 'The enemy king has fallen.' : `${latest.current[turn] === 'You' ? 'Your' : `${SIDE[turn]}’s`} king has fallen.`, tone: you(turn) ? 'danger' : 'triumph' }
+      : result?.by === 'stalemate' ? { title: 'Stalemate', line: 'No legal move is left, so nobody wins.', tone: 'quiet' }
+        : result || !check ? null
+          : { title: 'Check!', line: you(turn) ? 'Your king is in danger. Protect him.' : `${SIDE[turn]}’s king is in danger.`, tone: you(turn) || !you(other(turn)) ? 'danger' : 'triumph' }
+    if (!say) return
+    const at = live.lands * 1000 + 150
+    const come = after(at, () => setShown({ ...say, seq: move.seq })), go = after(at + (result ? 4200 : 2800), () => setShown(null))
+    return () => { come(); go() }
+  }, [move, check, result, mode])
+  return <div aria-live="assertive">{shown && <p key={shown.seq} className={`herald ${shown.tone}`}><b>{shown.title}</b><span>{shown.line}</span></p>}</div>
+}
+
+/** The edges of the screen burn while your own king is in check. */
+function Alarm() {
+  const names = useNames(), on = useStore((s) => (s.check && !s.result && s.mode ? s.turn : null))
+  return on && (names[on] === 'You' || names[on] === SIDE[on]) ? <i className="alarm" aria-hidden="true" /> : null
+}
+
 /** Short messages under the score, some with an answer to give. */
 function Messages() {
   const { mode, side, result, claim, turn, online, notice } = useStore()
@@ -151,6 +193,7 @@ function Messages() {
   const wants = !result && online?.asked
   return (
     <div className="messages">
+      {online && !result && (online.status === 'reconnecting' || online.status === 'paused') && <p className="toast">{online.status === 'paused' ? 'Paused. Your friend lost connection.' : 'Reconnecting'}</p>}
       {notice && <p className="toast" role="status">{notice}</p>}
       {wants && wants === me && <p className="toast" role="status">Waiting for your friend to agree to a restart.</p>}
       {wants && wants !== me && <p className="toast" role="alert">Your friend wants to start this game over.
@@ -165,9 +208,9 @@ function Switch({ label, on, change }: { label: string; on: boolean; change(on: 
 }
 
 /** The one settings button, with everything that is not a chess move inside it. */
-function Settings() {
+function Settings({ showScore }: { showScore?(): void }) {
   const [open, setOpen] = useState(false), [asking, setAsking] = useState<'restart' | 'quit' | null>(null)
-  const { mode, moveCount, online, result } = useStore(), { sound, calm } = useSettings()
+  const { mode, moveCount, online, result } = useStore(), { calm } = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const close = () => { setOpen(false); setAsking(null) }
   useEffect(() => {
@@ -177,6 +220,8 @@ function Settings() {
     addEventListener('pointerdown', outside, true); addEventListener('keydown', key)
     return () => { removeEventListener('pointerdown', outside, true); removeEventListener('keydown', key) }
   }, [open])
+  const [full, setFull] = useState(!!document.fullscreenElement), canFill = document.fullscreenEnabled
+  useEffect(() => { const on = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', on); return () => document.removeEventListener('fullscreenchange', on) }, [])
   const friend = mode === 'online', started = !!mode && online?.status !== 'waiting', playing = started && !result && moveCount > 0
   const delay = online?.delay
   return (
@@ -188,13 +233,15 @@ function Settings() {
         <div className="menu" role="dialog" aria-label="Settings">
           {asking ? <>
             <p>{asking === 'restart' ? (friend ? 'Ask your friend to start this game over?' : 'Start this game over?') : playing ? (friend ? 'Quit the match? Your friend wins it.' : 'Quit this game? It will not be saved.') : 'Leave this match?'}</p>
-            <button className="danger" autoFocus onClick={() => { if (asking === 'restart') actions.restart(); else actions.chooseMatch(); close() }}>{asking === 'restart' ? (friend ? 'Ask to restart' : 'Restart') : 'Quit'}</button>
+            <button className="danger" autoFocus onClick={() => { if (asking === 'restart') actions.restart(); else actions.quit(); close() }}>{asking === 'restart' ? (friend ? 'Ask to restart' : 'Restart') : 'Quit'}</button>
             <button onClick={() => setAsking(null)}>Keep playing</button>
           </> : <>
+            {started && showScore && <button onClick={() => { close(); showScore() }}>Score</button>}
+            {started && !friend && !result && <button onClick={() => { close(); actions.pause(true) }}>Pause</button>}
             {started && !result && <button disabled={!moveCount || !!online?.asked || online?.status === 'reconnecting'} onClick={() => setAsking('restart')}>Restart</button>}
-            {mode && <button onClick={() => setAsking('quit')}>Quit</button>}
-            <Switch label="Sound" on={sound} change={(sound) => useSettings.setState({ sound })} />
+            <button onClick={() => (mode ? setAsking('quit') : actions.quit())}>Quit</button>
             <Switch label="Reduced effects" on={calm} change={(calm) => useSettings.setState({ calm })} />
+            {canFill && <Switch label="Full screen" on={full} change={(on) => void (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen()).catch(() => {})} />}
             {delay?.you != null && <small>Delay to the server: you {delay.you} ms{delay.friend != null && `, friend ${delay.friend} ms`}</small>}
           </>}
         </div>
@@ -203,24 +250,45 @@ function Settings() {
   )
 }
 
+/** Everything stands still behind it until the player goes on. */
+function Paused() {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); actions.pause(false) } }
+    addEventListener('keydown', key, true)
+    return () => removeEventListener('keydown', key, true)
+  }, [])
+  return (
+    <div className="paused" role="dialog" aria-modal="true" aria-label="Paused">
+      <h2>Paused</h2>
+      <button className="play" autoFocus onClick={() => actions.pause(false)}>Resume</button>
+    </div>
+  )
+}
+
 export function Hud() {
   const phase = useStore((s) => s.phase), mode = useStore((s) => s.mode), promoting = useStore((s) => s.promoting)
-  const result = useStore((s) => s.result), online = useStore((s) => s.online), turn = useStore((s) => s.turn)
+  const result = useStore((s) => s.result), online = useStore((s) => s.online), paused = useStore((s) => s.paused), turn = useStore((s) => s.turn)
   useEffect(() => {
     const code = actions.invitedTo()
     if (code && ONLINE_READY && !useStore.getState().mode) actions.goOnline(code)
   }, [])
   // Out in the open nothing lies over the sky but the one small settings button.
-  if (phase === 'universe') return <div className="hud universe"><Settings /></div>
+  const [score, setScore] = useState(false), closeScore = useCallback(() => setScore(false), [])
+  if (phase === 'universe') return <div className={`hud universe${paused ? ' still' : ''}`}><Settings />{paused && <Paused />}</div>
   return (
-    <div className="hud">
-      <Score />
-      <Settings />
+    <div className={`hud${paused ? ' still' : ''}`}>
+      <Alarm />
+      <Spoken />
+      <button className="seat" aria-label="Back to my seat" title="Back to my seat" onClick={() => live.resetView()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v9H7zM5 13h14v3H5zM6 16h2.500v5H6zM15.500 16H18v5h-2.500z" /></svg></button>
+      <Settings showScore={() => setScore(true)} />
+      {score && mode && <Score close={closeScore} />}
+      <Herald />
       <Messages />
       {!mode && <Start />}
       {mode === 'online' && online?.status === 'waiting' && <Invite code={online.code} />}
       {promoting && <Promote color={turn} />}
       {result && <Over />}
+      {paused && <Paused />}
     </div>
   )
 }

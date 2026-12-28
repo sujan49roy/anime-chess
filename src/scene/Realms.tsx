@@ -7,6 +7,8 @@ import { Cast } from './Cast'
 import { Clouds } from './Clouds'
 import { Islets } from './Islets'
 import { HAZE, pulse, weather } from './materials'
+import { Dust } from './Dust'
+import { Powers } from './SkyPowers'
 import { Relics } from './Relics'
 import { heavens, NOISE } from './Sky'
 import { isSmall, live } from './stage'
@@ -29,13 +31,22 @@ const planetShader = {
   fragmentShader: `varying vec3 vN; varying vec3 vP; varying vec3 vW; uniform vec3 a, b, c, air, lamp; uniform float bands, storm;
     ${NOISE}
     void main(){
-      // Bands bend around slow storms, with fine threads inside each one.
-      float warp = noise(vP * 2.6) * 1.1 + noise(vP * 6.) * .45, y = vP.y * bands + warp * storm;
-      float w = sin(y + sin(vP.x * 3. + vP.y * 2.) * .7), fine = noise(vec3(vP.x * 3., y * 3.2, vP.z * 3.)) - .5;
-      vec3 col = mix(a, b, smoothstep(-.5, .4, w + fine * .6)); col = mix(col, c, smoothstep(.72, .86, w + fine * .35)); col *= 1. + fine * .28;
-      vec3 n = normalize(vN), eye = normalize(cameraPosition - vW); float l = dot(n, normalize(lamp)), rim = pow(1. - max(0., dot(n, eye)), 2.6);
-      col *= .24 + .86 * smoothstep(-.28, .55, l) + .10 * smoothstep(.62, .72, l);
-      col = mix(col, air, rim * (.30 + .55 * smoothstep(-.4, .5, l)));
+      vec3 n = normalize(vN), eye = normalize(cameraPosition - vW), col; float fine = fbm(vP * 9.);
+      if (storm > 1.95) {
+        // A dead moon: dark plains, bright highlands and overlapping craters.
+        float bowl = 0., lip = 0.;
+        for (int o = 0; o < 3; o++) { float k = 3.2 * pow(2.1, float(o)); vec3 g = vP * k, id = floor(g); float r = .22 + .24 * hash(id + 3.); float d = length(fract(g) - .5 - (vec3(hash(id), hash(id + 1.), hash(id + 2.)) - .5) * .3) / r; float w = step(.45, hash(id + 7.)); bowl += w * smoothstep(1., .5, d) * .5; lip += w * smoothstep(.22, .0, abs(d - 1.)) * .4; }
+        col = mix(a, b, smoothstep(.36, .62, fbm(vP * 2.4) + (fine - .5) * .3)); col = mix(col, c, clamp(bowl, 0., .7)) * (.82 + .4 * fine) * (1. + lip * .5);
+      } else {
+        // Bands bend around slow storms, drawn out in threads by the wind.
+        float warp = fbm(vP * 2.2) * 2.2 + fine * .35, y = vP.y * bands + warp * storm, thread = fbm(vec3(vP.x * 2.4, y * 4.6, vP.z * 2.4)) - .47;
+        float w = sin(y + sin(vP.x * 3. + vP.y * 2.) * .5) + thread * 1.5; col = mix(a, b, smoothstep(-.7, .6, w)); col = mix(col, c, smoothstep(.55, 1.15, w + (fine - .5)));
+        float swirl = length((vP - normalize(vec3(.62, -.30, .72))) * vec3(1., 2., 1.)); col = mix(col, c * 1.08, smoothstep(.34, .20, swirl + (fine - .5) * .16) * .8); col *= .80 + .42 * (thread + .47);
+      }
+      col = pow(col, vec3(1.12)); float l = dot(n, normalize(lamp)) + (fine - .47) * .10, rim = pow(1. - max(0., dot(n, eye)), 3.);
+      // Day thins into a warm edge and then true night.
+      float light = smoothstep(-.10, .75, l); col = col * (.15 + .92 * light) + vec3(.20, .07, .03) * smoothstep(-.16, .02, l) * smoothstep(.24, .02, l) * step(storm, 1.95);
+      col = mix(col, air, rim * (.05 + .62 * smoothstep(-.25, .5, l)));
       gl_FragColor = vec4(col, 1.);
     }`,
 }
@@ -77,15 +88,19 @@ function Planets() {
       g.add(hold)
     }
     add([74, 26, 92], 13, ['#ffc9a0', '#ffe3bd', '#f59f8c', '#fff0d2'], [-1, 0.5, -0.4], 7, 1.1, '#f2d39a')
-    add([-96, 27, 92], 9.5, ['#6f9fe0', '#dfeeff', '#4c78c8', '#cfe4ff'], [1, 0.5, 0.35], 6, 1.7)
-    add([-84, 31, -84], 12.5, ['#4a1a4a', '#7d2544', '#ff7a3c', '#ff9a78'], [1, 0.45, 0.6], 9, 0.9, '#c2465a')
-    add([88, 30, -64], 6, ['#3b2a68', '#5a43a0', '#8a5fe0', '#a98cff'], [-1, 0.4, 0], 6, 1.5)
+    add([-64, 22, 150], 8, ['#d9b7c9', '#fff0ea', '#b88aa8', '#ffe9ee'], [1, 0.5, 0.35], 6, 1.7)
+    add([-62, 78, -212], 27, ['#2e2058', '#57409a', '#a583e8', '#b9a0ff'], [1, 0.45, 0.6], 9, 0.9, '#8f76d8')
+    add([104, 41, -58], 4.4, ['#3b2a68', '#5a43a0', '#8a5fe0', '#a98cff'], [-1, 0.4, 0], 6, 1.5)
     // The outer worlds, far beyond the war.
     add([230, 95, 250], 46, ['#f7b7a0', '#ffe9c8', '#e98a86', '#fff0d2'], [-1, 0.5, -0.4], 8, 1.3, '#ffdfa6')
-    add([-210, -70, 260], 26, ['#8fb7ea', '#eef6ff', '#5f86cf', '#dcebff'], [1, 0.5, 0.35], 6, 1.7)
-    add([210, 60, -290], 52, ['#2b1248', '#5a1d52', '#ff5a3c', '#ff7a8a'], [-1, 0.45, 0.6], 10, 1, '#8a3cff')
-    add([-250, 120, -190], 30, ['#1f1c4c', '#3a43a0', '#7a5fe0', '#8ca0ff'], [1, 0.4, 0], 6, 1.5)
-    add([60, -190, -150], 34, ['#3a1030', '#701a3a', '#ff8a3c', '#ff9a78'], [0.2, 1, 0.4], 7, 1.2)
+    add([-210, -70, 260], 26, ['#e6cdb8', '#fff6e8', '#cfa58c', '#fff0dc'], [1, 0.5, 0.35], 6, 1.7)
+    add([210, 60, -290], 52, ['#221848', '#443480', '#8f6fe0', '#a98cff'], [-1, 0.45, 0.6], 10, 1, '#7a5fe0')
+    add([-150, 236, -30], 19, ['#1f1c4c', '#3a43a0', '#7a5fe0', '#8ca0ff'], [1, 0.4, 0], 6, 1.5)
+    add([60, -190, -150], 34, ['#2a1840', '#4d2f6c', '#9a76c8', '#b79ae8'], [0.2, 1, 0.4], 7, 1.2)
+    // Moons, each in its own place beside a world.
+    add([97, 33, 101], 2.6, ['#e8d2c4', '#fff4e4', '#c9a596', '#fff0dc'], [-1, 0.5, -0.4], 3, 2.2)
+    add([-24, 61, -181], 5, ['#4a3a63', '#8a76a8', '#2b2142', '#c8b4ff'], [1, 0.45, 0.6], 3, 2.4)
+    add([-102, 107, -206], 3.2, ['#7a4a56', '#c98a7a', '#4a2a3a', '#ffc0a8'], [1, 0.45, 0.6], 4, 2)
     return g
   }, [])
   useFrame((_, dt) => { if (!calm()) for (const p of group.children) p.children[0].rotation.y += Math.min(dt, 0.1) * 0.035 })
@@ -116,7 +131,7 @@ function Sparkles() {
 
 /** Constellations of chess pieces, drawn as stars joined by thin lines. */
 const PATTERNS: { at: [number, number]; size: number; color: string; points: [number, number][]; lines: number[][] }[] = [
-  { at: [Math.PI + 0.72, 0.2], size: 24, color: '#ffc7b0', points: [[-3, -4], [3, -4], [2, -1], [3, 1.5], [1.6, 4], [0.8, 5], [0, 3.6], [-3.4, 1.6], [-3, 0.4], [-0.6, 1], [-2, -1.6]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]] },
+  { at: [Math.PI + 0.30, 0.62], size: 24, color: '#ffc7b0', points: [[-3, -4], [3, -4], [2, -1], [3, 1.5], [1.6, 4], [0.8, 5], [0, 3.6], [-3.4, 1.6], [-3, 0.4], [-0.6, 1], [-2, -1.6]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]] },
   { at: [Math.PI - 0.62, 0.24], size: 20, color: '#d8c6ff', points: [[-3, -4], [3, -4], [1.8, -2.6], [1.6, 2], [2.6, 2.4], [2.6, 4.4], [1, 3.4], [0, 4.6], [-1, 3.4], [-2.6, 4.4], [-2.6, 2.4], [-1.6, 2], [-1.8, -2.6]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0]] },
   { at: [0.75, 0.26], size: 22, color: '#d89a2e', points: [[-3, -3], [3, -3], [4, 3], [2, 0.4], [0, 4], [-2, 0.4], [-4, 3]], lines: [[0, 1, 2, 3, 4, 5, 6, 0]] },
 ]
@@ -138,29 +153,33 @@ function Constellations() {
   return <primitive object={group} />
 }
 
-/** Two comets a side, crossing slowly behind everything else. */
+/** Comets on roads of their own: each with its own height, slant, speed and length. */
+const COMETS = [{ every: 17, late: 0, r: 108, turn: 0, high: 42, falls: 34, size: 1 }, { every: 29, late: 0.4, r: 134, turn: 3.5, high: 78, falls: 61, size: 1.7 }, { every: 41, late: 0.73, r: 92, turn: 2.2, high: 30, falls: -16, size: 0.55 }]
 function Comets() {
-  const group = useRef<THREE.Group>(null)
+  const group = useRef<THREE.Group>(null), passed = useRef([1, 1, 1])
   const [geometry, materials] = useMemo(() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 32
     const g = c.getContext('2d')!, f = g.createLinearGradient(0, 0, 256, 0)
     f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(0.9, 'rgba(255,255,255,.8)'); f.addColorStop(1, 'rgba(255,255,255,0)')
     g.fillStyle = f; g.beginPath(); g.moveTo(0, 16); g.quadraticCurveTo(200, 3, 246, 8); g.quadraticCurveTo(258, 16, 246, 24); g.quadraticCurveTo(200, 29, 0, 16); g.fill()
     const map = new THREE.CanvasTexture(c)
-    return [new THREE.PlaneGeometry(26, 2.4).translate(-13, 0, 0), ['#fff3c4', '#ff9a6b'].map((color) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }))] as const
+    return [new THREE.PlaneGeometry(26, 2.4).translate(-13, 0, 0), ['#fff3c4', '#c3a8ff'].map((color) => new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }))] as const
   }, [])
   useFrame(({ clock }) => {
     const g = group.current!
     g.visible = !calm() && live.level < 3
     g.children.forEach((o, i) => {
-      const s = i % 2 ? -1 : 1, t = (clock.elapsedTime / (17 + i * 4) + i * 0.31) % 1, a = lerp(-1.3, 1.3, t)
-      o.position.set(Math.sin(a) * 108, 42 - t * 34 + i * 4, Math.cos(a) * 108 * s)
-      o.rotation.set(0, s > 0 ? a : Math.PI - a, 0)
-      o.rotateZ(s > 0 ? -0.35 : Math.PI + 0.35)
-      o.scale.setScalar(Math.sin(t * Math.PI))
+      const { every, late, r, turn, high, falls, size } = COMETS[i], t = (clock.elapsedTime / every + late) % 1, a = turn + lerp(-1.3, 1.3, t)
+      o.position.set(Math.sin(a) * r, high - t * falls, Math.cos(a) * r)
+      o.rotation.set(0, a, 0)
+      o.rotateZ(-Math.atan2(falls, 2.6 * r))
+      o.scale.setScalar(Math.sin(t * Math.PI) * size)
+      // Heard as it passes the middle of its way.
+      if (g.visible && passed.current[i] < 0.4 && t >= 0.4) live.sky('comet', o.position, 0.7 + 0.3 * size)
+      passed.current[i] = t
     })
   })
-  return <group ref={group}>{[0, 1, 2, 3].map((i) => <mesh key={i} geometry={geometry} material={materials[i % 2]} />)}</group>
+  return <group ref={group}>{COMETS.map((_, i) => <mesh key={i} geometry={geometry} material={materials[i % 2]} />)}</group>
 }
 
 function dragonHead() {
@@ -177,16 +196,24 @@ function dragonHead() {
   const eyes = mergeGeometries([-1, 1].map((s) => new THREE.SphereGeometry(0.17, 8, 8).translate(s * 0.62, 0.34, 0.7)))
   return [skull, horns, eyes]
 }
-/** The way each dragon flies: a long loop round its own planet, temples and cloud. The graphics card works it out for the body. */
-const FLIGHT = /* glsl */ `
-vec3 path(float t){ return vec3(-26. + sin(t) * 66. + sin(t * 2. + .6) * 9., 15. + sin(t * 3. + 1.) * 7. + cos(t * 2.) * 5., side * (71. + cos(t) * 23. + sin(t * 3.) * 5.)); }`
-const flight = (t: number, side: number, v: THREE.Vector3) => v.set(-26 + Math.sin(t) * 66 + Math.sin(t * 2 + 0.6) * 9, 15 + Math.sin(t * 3 + 1) * 7 + Math.cos(t * 2) * 5, side * (71 + Math.cos(t) * 23 + Math.sin(t * 3) * 5))
+/**
+ * The way each dragon flies. The golden one circles low round its own planet and temples; the dark one is
+ * larger and passes high and far behind its court, on a crooked loop. The graphics card works it out for the body.
+ */
+interface Loop { x: number; wide: number; bend: number; y: number; rise: number; roll: number; z: number; deep: number; kink: number; late: number; speed: number; size: number }
+const LOOPS: Record<'light' | 'dark', Loop> = {
+  light: { x: -26, wide: 66, bend: 9, y: 15, rise: 7, roll: 5, z: 71, deep: 23, kink: 5, late: 4.1, speed: 0.062, size: 1 },
+  dark: { x: 12, wide: 88, bend: 21, y: 47, rise: 11, roll: 9, z: -121, deep: 21, kink: 9, late: 2.2, speed: 0.041, size: 1.65 },
+}
+const FLIGHT = ({ x, wide, bend, y, rise, roll, z, deep, kink }: Loop) => { const f = (n: number) => n.toFixed(2); return /* glsl */ `
+vec3 path(float t){ return vec3(${f(x)} + sin(t) * ${f(wide)} + sin(t * 2. + .6) * ${f(bend)}, ${f(y)} + sin(t * 3. + 1.) * ${f(rise)} + cos(t * 2.) * ${f(roll)}, ${f(z)} + side * (cos(t) * ${f(deep)} + sin(t * 3.) * ${f(kink)})); }` }
+const flight = (t: number, side: number, { x, wide, bend, y, rise, roll, z, deep, kink }: Loop, v: THREE.Vector3) => v.set(x + Math.sin(t) * wide + Math.sin(t * 2 + 0.6) * bend, y + Math.sin(t * 3 + 1) * rise + Math.cos(t * 2) * roll, z + side * (Math.cos(t) * deep + Math.sin(t * 3) * kink))
 const LENGTH = 0.72
 
 /** A long serpent of the sky. Its body is one skin of overlapping scales that follows the head along the flight. */
 function Dragon({ side }: { side: 'light' | 'dark' }) {
   const parts = useMemo(() => {
-    const rows = isSmall() ? 90 : 150, around = 12, s = sign(side), p: number[] = [], index: number[] = []
+    const loop = LOOPS[side], rows = isSmall() ? 90 : 150, around = 12, s = sign(side), p: number[] = [], index: number[] = []
     // x runs from head to tail, y around the body, z is 1 on the crest that stands along the back.
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= around; j++) p.push(i / rows, j / around, 0)
     for (let i = 0; i < rows; i++) for (let j = 0; j < around; j++) { const a = i * (around + 1) + j, b = a + around + 1; index.push(a, b, a + 1, b, b + 1, a + 1) }
@@ -196,16 +223,16 @@ function Dragon({ side }: { side: 'light' | 'dark' }) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(index)
     const srgb = (c: string) => new THREE.Color(c).convertLinearToSRGB()
-    const [back, belly, fin, glow] = side === 'light' ? ['#f0c878', '#fff3d6', '#f0805c', '#ffd36b'] : ['#7c1c36', '#d8925c', '#ff7434', '#ff5a2a']
+    const [back, belly, fin, glow] = side === 'light' ? ['#f0c878', '#fff3d6', '#e0a040', '#ffd36b'] : ['#3a2872', '#b7a0e6', '#8f6bff', '#a884ff']
     const uniforms = { at: { value: 0 }, side: { value: s }, clock: pulse, back: { value: srgb(back) }, belly: { value: srgb(belly) }, fin: { value: srgb(fin) }, glow: { value: srgb(glow) } }
     const body = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms, side: THREE.DoubleSide, toneMapped: false,
       vertexShader: /* glsl */ `uniform float at, side, clock; varying vec3 vN, vW, vT; varying vec3 vK; varying float ridge;
-        ${FLIGHT}
+        ${FLIGHT(loop)}
         vec3 spine(float k){ float u = at - k * ${LENGTH}; vec3 p = path(u); float w = smoothstep(.0, .12, k); p.y += sin(k * 26. - clock * 2.) * .75 * w; p.x += sin(k * 19. - clock * 1.6) * .5 * w; return p; }
         void main(){
           float k = position.x; vec3 c = spine(k), f = normalize(spine(k - .004) - spine(k + .004)), r = normalize(cross(vec3(0., 1., 0.), f)), u = cross(f, r);
-          float fat = 1.45 * (.62 + .38 * smoothstep(0., .10, k)) * pow(1. - k, .62) + .05; fat *= 1. + .10 * smoothstep(.12, .2, k) * smoothstep(.42, .3, k);
+          float fat = ${(1.45 * loop.size).toFixed(2)} * (.62 + .38 * smoothstep(0., .10, k)) * pow(1. - k, .62) + .05; fat *= 1. + .10 * smoothstep(.12, .2, k) * smoothstep(.42, .3, k);
           vK = vec3(k, position.y, position.z); ridge = 0.; vT = f;
           if (position.z > .5) {
             float saw = fract(k * 75.), tall = (.35 + .65 * saw) * fat * 1.05 * smoothstep(.0, .05, k);
@@ -243,7 +270,7 @@ function Dragon({ side }: { side: 'light' | 'dark' }) {
     // A mane of flames behind the jaw joins the head to the crest.
     const mane = mergeGeometries(Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 4.2; return new THREE.ConeGeometry(0.24, 1.5 + (i % 3) * 0.5, 4).translate(0, 0.9, 0).rotateX(-1.05).translate(0, 0.62, -0.5).rotateZ(a) }))
     head.add(new THREE.Mesh(skull, skin), new THREE.Mesh(mane, bright), new THREE.Mesh(horns, new THREE.MeshStandardMaterial({ color: side === 'light' ? '#fff6da' : '#e9c7a0', roughness: 0.4 })), new THREE.Mesh(eyes, new THREE.MeshBasicMaterial({ color: side === 'light' ? '#3f86e0' : '#ffe25a', toneMapped: false })))
-    head.scale.setScalar(1.5)
+    head.scale.setScalar(1.5 * loop.size)
     // Its breath: a long cone of fire from the open jaw.
     const breath = new THREE.Mesh(new THREE.ConeGeometry(3.6, 17, 20, 14, true).rotateX(-Math.PI / 2).translate(0, -0.3, 10), glowing({ power: { value: 0 }, side: { value: side === 'light' ? 1 : 0 } }, `varying vec2 at; varying float lost; uniform float clock; void main(){ at = vec2(uv.x, (position.z - 1.5) / 17.); vec3 p = position; p.xy *= 1. + .25 * sin(at.y * 9. - clock * 11.); vec3 n = normalize(mat3(modelMatrix) * vec3(position.xy, .001)), w = (modelMatrix * vec4(p, 1.)).xyz; lost = abs(dot(n, normalize(cameraPosition - w))); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       FIRE + `varying vec2 at; varying float lost; uniform float clock, power, side; void main(){ float n = fire(vec2(at.x * 8., at.y * 4. - clock * 5.)), reach = power * 1.15, a = smoothstep(reach, reach - .35, at.y + (n - .5) * .5) * smoothstep(.15, .55, n + (1. - at.y) * .5) * smoothstep(.0, .55, lost) * step(.02, power); gl_FragColor = vec4(flame(clamp(1. - at.y * 1.1 + (n - .5) * .6, 0., 1.), side), a * .9); }`))
@@ -252,27 +279,34 @@ function Dragon({ side }: { side: 'light' | 'dark' }) {
     const g2 = new THREE.Group().add(body, head)
     return { group: g2, head, breath, uniforms }
   }, [side])
-  const tools = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3() }), [])
-  useFrame(({ clock }) => {
+  const tools = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3() }), []), heard = useRef({ k: 9, wing: 1 })
+  useFrame(({ clock }, delta) => {
     parts.group.visible = live.level < 3
     if (!parts.group.visible) return
-    const s = sign(side), t = (calm() ? 5 : clock.elapsedTime) * 0.062 + (s > 0 ? 4.1 : 3.6), { a, b } = tools
+    const s = sign(side), loop = LOOPS[side], t = (calm() ? 5 : clock.elapsedTime) * loop.speed + loop.late, { a, b } = tools
     parts.uniforms.at.value = t
-    flight(t + 0.012, s, a); flight(t + 0.03, s, b)
+    flight(t + 0.012, s, loop, a); flight(t + 0.03, s, loop, b)
     parts.head.position.copy(a); parts.head.lookAt(b)
-    const k = (war.clock.value + (s > 0 ? 0 : 4.5)) % 9, power = Math.min(THREE.MathUtils.smoothstep(k, 1, 1.8), 1 - THREE.MathUtils.smoothstep(k, 4.6, 5.4))
+    const k = (war.clock.value + (s > 0 ? 0 : 4.5)) % (s > 0 ? 9 : 15.5), power = Math.min(THREE.MathUtils.smoothstep(k, 1, 1.8), 1 - THREE.MathUtils.smoothstep(k, 4.6, 5.4))
     parts.breath.material.uniforms.power.value = power
     parts.breath.visible = power > 0.02 && !calm()
+    if (!calm()) {
+      // It draws breath and roars before the fire; not every time.
+      if (heard.current.k < 0.3 && k >= 0.3 && Math.random() < 0.55) live.sky(s > 0 ? 'dragon-gold' : 'dragon-dark', a)
+      if (heard.current.k < 1 && k >= 1) live.sky('dragon-fire', a, s > 0 ? 0.8 : 1)
+      heard.current.k = k
+      if ((heard.current.wing -= Math.min(delta, 0.1)) < 0) { heard.current.wing = 2.4 + Math.random() * 2; live.sky('wings', a, 0.9) }
+    }
   })
   return <primitive object={parts.group} />
 }
 
 /** Motes of light and shadow drifting inwards and going out where they meet. The graphics card moves them all. */
 function Drift() {
-  const count = isSmall() ? 260 : 800
+  const count = isSmall() ? 160 : 420
   const points = useMemo(() => {
     const seed = new Float32Array(count * 4), pos = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) seed.set([Math.random(), Math.random(), Math.random(), i % 2], i * 4)
+    for (let i = 0; i < count; i++) seed.set([Math.random(), Math.random(), Math.random(), i % 5 < 2 ? 0 : 1], i * 4)
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4))
     const p = new THREE.Points(g, new THREE.ShaderMaterial({
@@ -287,7 +321,7 @@ function Drift() {
           vec4 m = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * m;
           gl_PointSize = clamp((.16 + seed.y * .3) * (1. - .5 * t) * scale / -m.z, 1., 26.);
-          vec3 c = side > 0. ? mix(vec3(1., .97, .82), vec3(1., .78, .36), seed.z) : mix(vec3(.2, .05, .26), vec3(.85, .16, .2), step(.6, seed.z));
+          vec3 c = side > 0. ? mix(vec3(1., .97, .82), vec3(1., .78, .36), seed.z) : mix(vec3(.2, .08, .34), vec3(.62, .45, 1.), step(.6, seed.z));
           vc = vec4(c, smoothstep(0., .15, t) * smoothstep(1., .8, t) * .9);
         }`,
       fragmentShader: 'varying vec4 vc; void main(){ float r = length(gl_PointCoord - .5) * 2.; float a = vc.a * smoothstep(1., .2, r); if (a < .02) discard; gl_FragColor = vec4(vc.rgb, a); }',
@@ -306,30 +340,19 @@ function Drift() {
   return <primitive object={points} />
 }
 
-const jag = (from: THREE.Vector3, to: THREE.Vector3, width: number, out: Float32Array, bends: number) => {
-  // A flat ribbon that turns a few sharp corners on the way.
-  const p = new THREE.Vector3(), q = new THREE.Vector3()
-  for (let i = 0; i <= bends; i++) {
-    const t = i / bends, w = width * (1 - t * 0.8), j = i && i < bends ? 1 : 0
-    p.lerpVectors(from, to, t)
-    q.set((Math.random() - 0.5) * 5 * j, (Math.random() - 0.5) * 2 * j, (Math.random() - 0.5) * 3 * j)
-    p.add(q)
-    out.set([p.x - w, p.y, p.z, p.x + w, p.y, p.z], i * 6)
-  }
-}
-const BENDS = 9
-/** Dark lightning: at most one short flash every few seconds, far below the rate that can trouble anyone's eyes. */
+const BENDS = 11, FORKS = 3, ROW = BENDS + 1
+/** Lightning from the clouds, on any side, near or far, always apart from the last: at most one short flash every few seconds, far below the rate that can trouble anyone's eyes. */
 function Lightning() {
   const mesh = useMemo(() => {
     const g = new THREE.BufferGeometry(), index: number[] = []
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((BENDS + 1) * 6), 3))
-    for (let i = 0; i < BENDS; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FORKS * ROW * 6), 3))
+    for (let f = 0; f < FORKS; f++) for (let i = 0; i < BENDS; i++) { const o = (f * ROW + i) * 2; index.push(o, o + 1, o + 2, o + 1, o + 3, o + 2) }
     g.setIndex(index)
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffd0e6', transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }))
     m.frustumCulled = false
     return m
   }, [])
-  const wait = useRef(3)
+  const wait = useRef(3), last = useRef(0)
   useFrame((_, delta) => {
     heavens.bolt *= Math.exp(-Math.min(delta, 0.1) * 5)
     mesh.visible = heavens.bolt > 0.06
@@ -337,17 +360,31 @@ function Lightning() {
     if (calm()) return
     wait.current -= delta
     if (wait.current > 0) return
-    wait.current = 3.5 + Math.random() * 6 - heavens.battle * 1.5
-    const x = (Math.random() - 0.5) * 70, p = mesh.geometry.attributes.position
-    jag(new THREE.Vector3(x, 34, -72), new THREE.Vector3(x + (Math.random() - 0.5) * 22, -14, -58), 0.42, p.array as Float32Array, BENDS)
-    p.needsUpdate = true
-    heavens.struck.set(x, 12, -66).normalize()
+    // Sometimes a second one follows soon; more often the sky holds its breath.
+    wait.current = Math.random() < 0.28 ? 1.6 + Math.random() : 4 + Math.random() ** 2 * 11 - heavens.battle * 1.5
+    const night = Math.random() < 0.72, a = (last.current += 0.9 + Math.random() * 1.6) % 2.6 - 1.3 + (night ? Math.PI : 0), d = 62 + Math.random() ** 1.5 * 110, k = d / 70
+    const across = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), from = new THREE.Vector3(Math.sin(a) * d, 30 + Math.random() * 34 * k, Math.cos(a) * d), to = from.clone().addScaledVector(across, (Math.random() - 0.5) * 34 * k).setY(-16 - Math.random() * 30 * k)
+    const out = mesh.geometry.attributes.position.array as Float32Array, p = new THREE.Vector3(), chain: THREE.Vector3[] = []
+    for (let f = 0; f < FORKS; f++) {
+      // The branches leave the trunk part of the way down, one to each side.
+      const start = f ? chain[2 + f * 2 + Math.floor(Math.random() * 2)] : from, end = f ? to.clone().lerp(start, 0.25 + Math.random() * 0.3).addScaledVector(across, (f > 1 ? 1 : -1) * (8 + Math.random() * 20) * k) : to
+      for (let i = 0; i <= BENDS; i++) {
+        const t = i / BENDS, w = 0.42 * k * (f ? 0.5 : 1) * (1 - t * 0.85), loose = i && i < BENDS ? (f ? 3 : 5.5) * k : 0
+        p.lerpVectors(start, end, t).addScaledVector(across, (Math.random() - 0.5) * loose); p.y += (Math.random() - 0.5) * loose * 0.5
+        if (!f) chain.push(p.clone())
+        out.set([p.x - across.x * w, p.y, p.z - across.z * w, p.x + across.x * w, p.y, p.z + across.z * w], (f * ROW + i) * 6)
+      }
+    }
+    mesh.geometry.attributes.position.needsUpdate = true
+    mesh.material.color.set(night ? (Math.random() < 0.6 ? '#ffd0e6' : '#c9b6ff') : '#fff0b8')
+    heavens.struck.copy(from).setY(12 * k).normalize()
     heavens.bolt = 1
+    live.thunder(from, 1)
   })
   return <primitive object={mesh} />
 }
 
 /** Everything that floats around the arena, from the far planets in to the battle overhead. */
 export function Realms() {
-  return <><Sparkles /><Constellations /><Planets /><Comets /><Clouds /><Islets /><Dragon side="light" /><Dragon side="dark" /><Cast /><War /><Relics /><Drift /><Lightning /></>
+  return <><Sparkles /><Constellations /><Planets /><Comets /><Clouds /><Islets /><Dragon side="light" /><Dragon side="dark" /><Cast /><Powers /><War /><Relics /><Drift /><Dust /><Lightning /></>
 }

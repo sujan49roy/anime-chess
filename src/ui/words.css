@@ -1,0 +1,27 @@
+/* The words of a fight: cut slantwise like the panel of a comic, and out of the way of the two who fight. */
+.speeches { position: fixed; z-index: 4; inset: auto 0 max(7vh, env(safe-area-inset-bottom)) 0; display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 10px clamp(10px, 4vw, 60px); padding: 0 max(3vw, env(safe-area-inset-left)); pointer-events: none; }
+.speech { --back: #fff8e6; --text: #3a2208; --line: var(--gold); position: relative; justify-self: start; grid-area: 1 / 1; max-width: 100%; padding: 12px 34px 13px 26px; color: var(--text); isolation: isolate; animation: speak .26s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.speech::before, .speech::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--back); clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 8px 100%); }
+.speech::before { inset: -4px; z-index: -2; background: var(--line); }
+.speech.right { grid-area: 1 / 2; justify-self: end; padding: 12px 26px 13px 34px; text-align: right; }
+.speech.right::before, .speech.right::after { clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 20px 100%); }
+.speech.b { --back: #1d1140; --text: #fff; --line: #a56bff; }
+.speech small { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; opacity: .85; }
+.speech span { display: block; font: 400 clamp(19px, 2.3vw, 32px)/1.2 var(--display); text-wrap: balance; }
+/* Struck: the words tilt and fade with whoever says them. */
+.speech.fall { animation: struck .3s cubic-bezier(.2, 1.4, .4, 1) backwards; rotate: -2deg; } .speech.right.fall { rotate: 2deg; }
+@keyframes speak { from { opacity: 0; scale: .7; translate: -40px 0; } }
+.speech.right:not(.fall) { animation-name: speak-right; }
+@keyframes speak-right { from { opacity: 0; scale: .7; translate: 40px 0; } }
+@keyframes struck { from { opacity: 0; scale: 1.35; } }
+.calm .speech { rotate: none !important; }
+@media (max-width: 760px) {
+  .speeches { gap: 8px; padding: 0 10px; }
+  .speech { padding: 8px 26px 9px 18px; } .speech.right { padding: 8px 18px 9px 26px; }
+  .speech span { font-size: 17px; } .speech small { font-size: 12px; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  /* On a narrow screen one stands above the other. */
+  .speeches { grid-template-columns: 1fr; }
+  .speech { grid-area: 1 / 1; max-width: 88%; } .speech.right { grid-area: 2 / 1; }
+}
