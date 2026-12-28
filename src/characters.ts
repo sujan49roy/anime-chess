@@ -1,3 +1,4 @@
+import { file } from './files'
 import type { Kind } from './scene/court'
 
 /**
@@ -8,8 +9,8 @@ import type { Kind } from './scene/court'
 export interface Character { id: Kind; name: string; image: string }
 
 export const CHARACTERS: Character[] = (['king', 'queen', 'knight', 'bishop', 'rook', 'pawn'] as const).flatMap((piece) => [
-  { id: `w${piece}` as Kind, name: `The ivory ${piece}`, image: `${import.meta.env.BASE_URL}characters/white-${piece}.webp` },
-  { id: `b${piece}` as Kind, name: `The midnight ${piece}`, image: `${import.meta.env.BASE_URL}characters/black-${piece}.webp` },
+  { id: `w${piece}` as Kind, name: `The ivory ${piece}`, image: file(`characters/white-${piece}.webp`) },
+  { id: `b${piece}` as Kind, name: `The midnight ${piece}`, image: file(`characters/black-${piece}.webp`) },
 ])
 
 type Spot = [number, number, number]

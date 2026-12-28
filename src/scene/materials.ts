@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { file } from '../files'
 import { isSmall } from './stage'
 
 /** Distant things fade towards the sky behind them: cream on the light side, dusk on the dark side. */
@@ -32,7 +33,7 @@ function relief(kind: Carving) {
   if (t) return t
   let done = () => {}
   waiting.push(new Promise<void>((r) => { done = r }))
-  t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${kind}.webp`, done, undefined, () => { console.warn(`Could not load the ${kind} texture.`); done() })
+  t = new THREE.TextureLoader().load(file(`textures/${kind}.webp`), done, undefined, () => { console.warn(`Could not load the ${kind} texture.`); done() })
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.colorSpace = THREE.NoColorSpace
   t.anisotropy = isSmall() ? 2 : 4

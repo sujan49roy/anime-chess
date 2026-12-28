@@ -151,8 +151,8 @@ const feast: Scene = {
       await s.folk('citizen', [{ at: foot.on(-1.1, 5.6), for: 3, do: 'bow', rate: 1.5 }, { at: foot.on(-1, 7.4), for: 2, do: 'bow', rate: 1.6 }, { at: foot.on(-0.7, 6.4), for: 3 }], { tint: '#c99b86', bare: true, speed: 1.3 }),
       await s.folk('citizen', [{ at: foot.on(-0.8, 3), for: 7, face: 40 }, { at: foot.on(-0.2, 1), for: 4, face: 30 }], { tint: '#8fa3b8', bare: true }),
       await s.folk('citizen', [{ at: foot.on(3.4, 2.2), for: 9, face: -30 }, { at: foot.on(2.6, -1), for: 5, face: 10 }], { tint: '#b7a77e', bare: true, size: 0.94 }),
-      await s.folk('citizen', [{ at: foot.on(0.2, 6.6), for: 2, face: 60 }, { at: foot.on(3.2, 6), for: 1 }, { at: foot.on(1.6, 9.8), for: 2 }], { tint: '#d08fa0', bare: true, size: 0.62, speed: 1.7 }),
-      await s.folk('citizen', [{ at: foot.on(4.2, 6.4), for: 1 }, { at: foot.on(1, 8.8), for: 3, face: 100 }], { tint: '#8fc0a0', bare: true, size: 0.6, speed: 1.8 }),
+      // Two children run after each other round the same three places, each always half a round away from the other.
+      ...await Promise.all([{ tint: '#d08fa0', size: 0.62 }, { tint: '#8fc0a0', size: 0.6 }].map((look, i) => s.folk('citizen', [{ at: foot.on(0.2, 6.6), for: 2, face: 60 }, { at: foot.on(3.2, 6), for: 1 }, { at: foot.on(1.6, 9.8), for: 2 }], { ...look, bare: true, speed: 1.7, shift: 3 + i * 5.6 }))),
     ]
     const guests: THREE.Object3D[] = [], stations = [18.5, 24.5]
     for (const z of stations) guests.push(...await wagon(s, foot.trail(64, 0.95, [[1.2, z], [1.5, 20], [0.9, 15], [1.2, z - 9.5]].filter(([, a]) => a <= z && a >= z - 9.5) as [number, number][], 'walk', { face: 180 })))

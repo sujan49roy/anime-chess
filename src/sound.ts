@@ -1,9 +1,9 @@
-import { audible, Beds, hold, play, startAudio, warm, whenHeard } from './audio/engine'
+import { audible, Beds, forget, hold, play, startAudio, warm, whenHeard } from './audio/engine'
 import { after } from './clock'
 import { music, sting, stinging, stopMusic, tension } from './audio/score'
 import { heavens } from './scene/Sky'
 import { Animator } from './scene/animator'
-import { live } from './scene/stage'
+import { isSmall, live } from './scene/stage'
 import { calm, useSettings } from './settings'
 import { useStore } from './store'
 import { useStory } from './story/progress'
@@ -36,6 +36,7 @@ const MADE: Record<string, (at: Place | null | undefined, gain: number, wait: nu
 }
 const hear: typeof live.hear = (what, at, gain = 1, wait = 0) => {
   if (!audible()) return
+  wait /= live.pace
   if (what in MADE) MADE[what](at, gain, wait)
   else play(what, { ...from(at), gain, at: wait })
 }
@@ -113,7 +114,7 @@ export function startSound() {
   live.hear = (what, at, gain, wait) => { if (what === 'end') { if (audible()) over() } else hear(what, at, gain, wait) }
   live.thunder = thunder; live.sky = sky
   setInterval(breathe, 400); setInterval(follow, 300)
-  whenHeard(() => { warm('ui'); if (useStore.getState().phase !== 'landing') warm('match', 'sky'); else setTimeout(() => warm('match'), 4000) })
+  whenHeard(() => { warm('ui'); if (useStore.getState().phase !== 'landing') warm('match', 'sky'); else if (!isSmall()) setTimeout(() => warm('match'), 4000) /* a phone unpacks them on the way to the match */ })
 
   // Everything that can be pressed answers. The door of the opening has a voice of its own.
   addEventListener('click', (e) => {
@@ -128,6 +129,7 @@ export function startSound() {
     if (s.phase !== was.phase) {
       if (was.phase === 'landing') { warm('match', 'sky'); hear('arrive', null, 1, 1.6) }
       else if (s.phase === 'universe') hear('gust', null, 0.9)
+      if (s.phase === 'landing' && isSmall()) { forget('match'); forget('sky') }
     }
     if (s.leaving && !was.leaving) { hear('flight'); stopMusic(2.5) }
     if (s.selected !== was.selected && s.move === was.move) { if (s.selected) hear('lift'); else if (was.selected && !s.promoting) hear('slide', null, 0.6) }
@@ -147,10 +149,11 @@ export function startSound() {
 
   useStore.subscribe((s) => s.move, ({ event }) => queueMicrotask(() => { // by now the pieces have begun to move and said when they land
     if (!event || !audible()) return
-    const { check, result } = useStore.getState(), { lands, alive } = live, at = square(event.to)
+    const { check, result: ended, replay } = useStore.getState(), slow = (t: number) => t / live.pace, lands = slow(live.lands), alive = live.alive && { ...live.alive, wakes: slow(live.alive.wakes), goes: slow(live.alive.goes), folds: slow(live.alive.folds), steps: live.alive.steps.map(slow), blinks: live.alive.blinks.map(slow), rolls: live.alive.rolls.map((r) => r.map(slow)) }, at = square(event.to)
+    const result = replay ? null : ended // how it ended has been told already
     if (alive) {
       const { type } = alive, start = square(event.from)
-      play(`wake-${type}`, { ...from(start), at: Math.max(0, alive.wakes) })
+      if (type !== 'n') play(`wake-${type}`, { ...from(start), at: Math.max(0, alive.wakes) })
       for (const t of alive.steps) if (t > 0) play(type === 'k' ? 'stomp' : 'boot', { ...from(at), at: t, rate: type === 'b' ? 1.15 : 1 })
       for (const [a, b] of alive.rolls) if (b > 0) { play('roll', { ...from(at), at: Math.max(0, a), long: b - Math.max(0, a) }); play('rollstop', { ...from(at), at: b }) }
       alive.blinks.forEach((t, i) => { if (t > 0) play(i % 2 ? 'appear' : 'vanish', { ...from(i % 2 ? at : start), at: t }) })

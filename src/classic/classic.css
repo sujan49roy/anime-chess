@@ -1,0 +1,113 @@
+/* Ordinary chess: a flat board on quiet slate, the same on every device */
+:root {
+  --page: #20272e; --panel: #2b343d; --raised: #37424d; --line: #46525e; --ink: #f0f4f7; --soft: #afbcc7;
+  --light: #e6ebef; --dark: #7393aa; --mark: #f2cf5b; --mark-ink: #2a2306; --alarm: #e2574c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+html, body, #root { height: 100%; }
+body { overflow: hidden; background: var(--page); color: var(--ink); font: 400 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+i, em { font-style: normal; } h1, h2 { text-wrap: balance; line-height: 1.15; }
+button, a, label { touch-action: manipulation; }
+button { min-height: 44px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer; }
+button:disabled { cursor: default; opacity: .42; }
+button.go, button.yes { background: var(--mark); color: var(--mark-ink); }
+button.quiet { background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+@media (hover: hover) { button:hover:not(:disabled, .square) { filter: brightness(1.13); } }
+:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.piece-art { display: block; background: center / contain no-repeat; }
+
+/* Choosing a game */
+.choose { height: 100%; overflow: auto; overscroll-behavior: contain; padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-right: 12px; color: var(--soft); font-weight: 600; text-decoration: none; }
+.choose form { display: grid; gap: 18px; width: 100%; max-width: 480px; margin: 0 auto; }
+.choose h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+fieldset { display: grid; gap: 8px; padding: 0; border: 0; }
+legend { padding: 0 0 8px; color: var(--soft); font-size: 15px; font-weight: 600; }
+fieldset label { position: relative; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: grid; place-items: center; align-content: center; min-height: 48px; padding: 7px 8px; border-radius: 6px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; cursor: pointer; }
+fieldset input:checked + span { background: var(--raised); box-shadow: inset 0 0 0 2px var(--mark); }
+fieldset input:focus-visible + span { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+fieldset input:disabled + span { cursor: default; opacity: .5; }
+fieldset small { color: var(--soft); font-size: 14px; font-weight: 400; line-height: 1.25; }
+.modes span { place-items: start; padding: 11px 16px; gap: 1px; }
+.row { grid-template-columns: repeat(3, 1fr); }
+.sides i { display: flex; height: 34px; padding: 0 5px; border-radius: 6px; background: var(--dark); } .sides em { width: 34px; } .sides em + em { margin-left: -12px; }
+/* Always in reach, however long the page is */
+.choose .go { position: sticky; bottom: 0; min-height: 54px; font-size: 18px; box-shadow: 0 22px 0 10px var(--page), 0 -14px 16px 6px var(--page); }
+.notice { padding: 10px 14px; border-radius: 6px; background: #5b2a28; }
+.saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; border-radius: 6px; background: var(--panel); } .saved button { flex: none; }
+@media (min-height: 800px) and (min-width: 700px) { .choose form { margin-top: 3vh; } }
+
+/* The game. On an upright screen everything stands in one column, and the board is as wide as the screen. */
+.play { --gap: 6px; height: 100dvh; display: grid; justify-content: center; align-content: center; grid-template-columns: min(100vw, 100dvh - 236px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); grid-template-rows: 44px 46px auto 46px 40px 50px; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); grid-template-areas: 'head' 'top' 'field' 'bottom' 'moves' 'controls'; }
+.play > header { grid-area: head; display: flex; align-items: center; } .player.top { grid-area: top; } .field { grid-area: field; } .player.bottom { grid-area: bottom; } .moves { grid-area: moves; } .controls, .ask { grid-area: controls; }
+header p { flex: 1; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+header button { display: grid; place-items: center; width: 46px; padding: 0; background: none; color: var(--soft); }
+.field { position: relative; }
+
+.board { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.square { position: relative; min-height: 0; padding: 0; border-radius: 0; cursor: inherit; }
+.square.light { background: var(--light); color: #55748b; } .square.dark { background: var(--dark); color: #f1f5f8; }
+.square.last::before, .square.chosen::before, .square.over::before { content: ''; position: absolute; inset: 0; background: #f2cf5b8c; }
+.square.chosen::before { background: #f2cf5bd0; }
+.square.check { background-image: radial-gradient(circle, #f0392b 20%, #e2574cc0 55%, #e2574c00 78%); }
+.square.over::before { box-shadow: inset 0 0 0 3px #fff; }
+.square.go::after { content: ''; position: absolute; inset: 35%; border-radius: 50%; background: #1b2a3659; }
+.square.take::after { content: ''; position: absolute; inset: 3%; border-radius: 50%; border: clamp(3px, .7vmin, 6px) solid #1b2a3659; }
+.square b { position: absolute; font-size: clamp(10px, 1.7vmin, 14px); font-weight: 700; line-height: 1; } .rank { left: 5%; top: 5%; } .file { right: 6%; bottom: 5%; }
+.square:focus-visible { z-index: 1; outline-offset: -3px; outline-color: #0b63b0; }
+.piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; pointer-events: none; transition: transform .17s ease-out; z-index: 1; }
+.piece.moved { z-index: 2; }
+.piece.held { z-index: 4; transition: none; }
+.board.yours { cursor: grab; } .board.yours:active { cursor: grabbing; }
+.promote { position: absolute; inset: 0; z-index: 5; background: #1318205c; cursor: default; }
+.promote > div { position: absolute; top: 0; width: 12.5%; display: flex; flex-direction: column; box-shadow: 0 6px 22px #0009; } .promote > .up { top: auto; bottom: 0; flex-direction: column-reverse; }
+.promote button { aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 0; background: #fbfcfd; } .promote button i { height: 100%; }
+.promote button:hover, .promote button:focus-visible { background: var(--mark); }
+
+.player { display: flex; align-items: center; gap: 9px; padding: 0 10px; }
+.player > i { width: 32px; height: 32px; flex: none; border-radius: 6px; background-color: var(--dark); }
+.player.active > i { box-shadow: 0 0 0 2px var(--mark); }
+.player > div { flex: 1; } .player p { display: flex; align-items: baseline; gap: 7px; line-height: 1.2; white-space: nowrap; } .player small { color: var(--soft); font-size: 14px; }
+.player .taken { align-items: center; gap: 0; height: 18px; } .taken i { width: 18px; height: 18px; margin-right: -8px; } .taken i.next { margin-left: 5px; } .taken span { margin-left: 13px; color: var(--soft); font-size: 14px; font-weight: 600; }
+/* Black pieces would vanish on the slate without a light behind them. */
+.taken .bp, .taken .bn, .taken .bb, .taken .br, .taken .bq { filter: drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff); }
+.player output { min-width: 28px; font-size: 19px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+time { min-width: 82px; padding: 4px 10px; border-radius: 6px; background: var(--panel); color: var(--soft); font-size: 21px; font-weight: 700; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+time.runs { background: var(--ink); color: #1b2229; } time.runs.low { background: var(--alarm); color: #fff; }
+
+.moves { display: flex; align-items: center; padding: 0 8px; overflow: auto hidden; overscroll-behavior: contain; list-style: none; scrollbar-width: none; font-variant-numeric: tabular-nums; }
+.moves::-webkit-scrollbar { display: none; }
+.moves li { display: flex; align-items: center; flex: none; } .moves span { padding: 0 2px 0 7px; color: var(--soft); font-size: 14px; } .moves .none { color: var(--soft); padding-left: 4px; }
+.moves button { min-height: 34px; padding: 3px 7px; background: none; font-weight: 500; }
+.moves [aria-current] { background: var(--raised); font-weight: 700; }
+.controls { display: flex; gap: 5px; padding: 2px 6px 4px; } .controls button { flex: 1; display: grid; place-items: center; padding: 2px; } .controls .ends { display: none; }
+.controls .named { flex: 1.35; gap: 1px; font-size: 13px; font-weight: 500; white-space: nowrap; } .named svg { width: 20px; height: 20px; }
+.ask { display: flex; align-items: center; gap: 6px; padding: 2px 6px 4px 12px; } .ask p { flex: 1; font-weight: 600; font-size: 15px; line-height: 1.2; } .ask button { white-space: nowrap; }
+
+.card { position: absolute; z-index: 6; left: 50%; top: 50%; translate: -50% -50%; display: grid; gap: 9px; width: min(310px, 88%); max-height: 100%; overflow: auto; padding: 18px; border-radius: 10px; background: var(--panel); box-shadow: 0 12px 44px #000a; text-align: center; }
+.card h2 { font-size: 25px; } .card > p { color: var(--soft); } .card > div { display: flex; justify-content: center; } .card .quiet { padding: 8px; }
+.card .points { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; gap: 12px; } .points b { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; } .points span:first-child { text-align: right; } .points span:last-child { text-align: left; }
+.card input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--ink); font: inherit; }
+
+/* A wide screen: the board takes the height, and everything else stands beside it. */
+@media (min-aspect-ratio: 1/1) {
+  .play { --edge: clamp(8px, 2.4vh, 24px); --side: clamp(270px, 28vw, 370px); gap: 0 clamp(10px, 1.6vw, 22px); padding: calc(var(--edge) + env(safe-area-inset-top)) calc(var(--edge) + env(safe-area-inset-right)) calc(var(--edge) + env(safe-area-inset-bottom)) calc(var(--edge) + env(safe-area-inset-left));
+    grid-template-columns: min(100dvh - 2 * var(--edge) - env(safe-area-inset-top) - env(safe-area-inset-bottom), 100vw - var(--side) - 3 * var(--edge) - env(safe-area-inset-left) - env(safe-area-inset-right)) var(--side); grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'field head' 'field top' 'field moves' 'field controls' 'field bottom'; }
+  .field { align-self: center; } .board { border-radius: 4px; overflow: hidden; } .board:has(.held) { overflow: visible; }
+  .play > header, .player, .moves, .controls, .ask { background: var(--panel); }
+  .play > header { border-radius: 8px 8px 0 0; } .player.bottom { border-radius: 0 0 8px 8px; }
+  .player { padding: clamp(4px, 1.4vh, 12px) 12px; min-height: 46px; } time { background: var(--page); }
+  .player.top { border-bottom: 1px solid var(--line); } .player.bottom { border-top: 1px solid var(--line); }
+  .moves { display: block; overflow: hidden auto; padding: 6px; scrollbar-width: thin; }
+  .moves li { display: grid; grid-template-columns: 42px 1fr 1fr; } .moves button { text-align: left; } .moves .none { display: block; padding: 8px; }
+  .controls, .ask { padding: 6px; min-height: 58px; flex-wrap: wrap; border-top: 1px solid var(--line); } .ask p { flex: 1 1 100%; padding: 4px 6px; } .ask button { flex: 1; }
+}
+/* With room below the moves, the four arrows get a row of their own. */
+@media (min-aspect-ratio: 1/1) and (min-height: 521px) { .controls .ends { display: grid; } .controls button { flex: 1 1 22%; } .controls .named { flex: 1 1 28%; min-height: 50px; } }
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) { .play { --edge: 6px; } header button { min-height: 38px; } .controls, .ask { padding: 3px 6px; min-height: 0; } .card { padding: 12px; gap: 6px; } .card h2 { font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .piece { transition: none; } }

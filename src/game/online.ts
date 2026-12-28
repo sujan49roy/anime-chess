@@ -1,4 +1,5 @@
-import type { ClientMessage, MatchState, ServerMessage } from './protocol'
+import type { ClientMessage, Clock, MatchState, ServerMessage, TimeControl } from './protocol'
+import type { Color } from './rules'
 
 /**
  * Where the match server is. A web build served by that server needs nothing;
@@ -33,7 +34,7 @@ interface Handlers {
   joined(code: string): void
   /** The full match, sent after joining, reconnecting, or when something other than a move changes. */
   state(s: MatchState): void
-  moved(u: string, n: number): void
+  moved(u: string, n: number, clock?: Clock): void
   delay(mine: number, friend: number | null): void
   lost(): void
   failed(message: string): void
@@ -50,9 +51,12 @@ export class Online {
   private beat: ReturnType<typeof setInterval>
   private code: string | null
   private on: Handlers
+  private wish: { side?: Color; time?: TimeControl }
 
-  constructor(code: string | null, on: Handlers) {
+  /** `wish` is what a new match should be like. Only the 2D board asks for anything. */
+  constructor(code: string | null, on: Handlers, wish: { side?: Color; time?: TimeControl } = {}) {
     this.code = code
+    this.wish = wish
     this.on = on
     this.beat = setInterval(() => this.check(), BEAT)
     addEventListener('online', this.now)
@@ -76,14 +80,14 @@ export class Online {
     const ws = (this.socket = new WebSocket(address()))
     ws.onopen = () => {
       this.heard = performance.now()
-      this.send(this.code ? { t: 'join', code: this.code, ...ticket.get(this.code) } : { t: 'create' })
+      this.send(this.code ? { t: 'join', code: this.code, ...ticket.get(this.code) } : { t: 'create', ...this.wish })
       this.check()
     }
     ws.onmessage = ({ data }) => {
       if (ws !== this.socket) return
       this.heard = performance.now()
       const m = JSON.parse(data) as ServerMessage
-      if (m.t === 'moved') this.on.moved(m.u, m.n)
+      if (m.t === 'moved') this.on.moved(m.u, m.n, m.clock)
       else if (m.t === 'state') this.on.state(m.state)
       else if (m.t === 'pong') {
         const trip = this.heard - m.at

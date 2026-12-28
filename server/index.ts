@@ -53,8 +53,8 @@ const http = createServer(async (req, res) => {
     const { plain, small, tag } = await load(file)
     const head: Record<string, string> = {
       'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', ETag: tag, Vary: 'Accept-Encoding',
-      // Built files have a hash in their name and never change. Art is checked again after an hour.
-      'Cache-Control': path.startsWith(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : file.endsWith('.html') ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=604800',
+      // Built files have a hash in their name, and art has one in its address, so neither ever changes there.
+      'Cache-Control': path.startsWith(`${sep}assets${sep}`) || /[?&]v=/.test(req.url ?? '') ? 'public, max-age=31536000, immutable' : file.endsWith('.html') || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=3600, stale-while-revalidate=604800',
     }
     if (req.headers['if-none-match']?.includes(tag)) return void res.writeHead(304, head).end()
     const useSmall = small && String(req.headers['accept-encoding']).includes('br')

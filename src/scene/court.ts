@@ -16,6 +16,7 @@ export function loadCharacter(kind: Kind): Promise<Model> {
   model.catch(() => known.delete(kind))
   return model
 }
+export const forgetCharacters = () => known.clear()
 async function readCharacter(kind: Kind): Promise<Model> {
   const { scene, animations } = await loadFile(`characters/${kind[0] === 'w' ? 'white' : 'black'}-${kind.slice(1)}.glb`)
   const clip = (name: string) => {

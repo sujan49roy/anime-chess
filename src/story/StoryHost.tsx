@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { now } from '../clock'
+import { filesIn, model } from '../files'
 import type { Color } from '../game/rules'
+import { fetchAhead } from '../keep'
 import { live } from '../scene/stage'
 import { actions, useStore, type Level } from '../store'
 import { ripe, unbreach } from './breach'
@@ -12,6 +14,14 @@ const StoryMode = lazy(() => import('./StoryMode'))
 
 /** Opens the story over the opening screen, as soon as the clouds cover it. */
 export const openStory = () => void Promise.race([clouds(true, true), new Promise((r) => setTimeout(r, 400))]).then(() => useStory.setState({ open: 'story' }))
+/** Brings what comes after the opening into the browser's store, while the player is still on the road: first the way into the story, then the match. */
+export const fetchLater = () => void Promise.all([import('./StoryMode'), import('./universe'), import('./ground'), import('./assets')]).then(([, { around, storeSky, UNIVERSE }, , { store }]) => {
+  for (const w of [500, 600]) document.fonts.load(`${w} 1em 'Crimson Pro'`).catch(() => {})
+  store(UNIVERSE(null)); storeSky(null)
+  store(around(null).slice(0, 2).flatMap((s) => s.needs))
+  fetchAhead([...filesIn('models/', 'textures/'), ...filesIn('characters/', 'war/').filter((n) => !n.endsWith('.webp'))].map(model))
+  return import('../scene/World')
+}).catch(() => {})
 /** Fetches the story's code and builds its first islands before the button is pressed, and fetches what comes after them. */
 export const warmStory = () => void Promise.all([import('./StoryMode'), import('./assets'), import('./universe'), import('./ground')]).then(async ([, { store }, { around, beginUniverse, forgetUniverse }, { warmGround }]) => {
   if (useStore.getState().phase !== 'landing') return
@@ -35,7 +45,7 @@ export function playSide(side: Color) {
  * between the moves.
  */
 export function StoryHost() {
-  const open = useStory((s) => s.open)
+  const open = useStory((s) => s.open), [again, setAgain] = useState(0)
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined, told = false // the ending of this match
@@ -60,14 +70,14 @@ export function StoryHost() {
   const close = () => {
     const { open } = useStory.getState(), winner = open === 'ending' ? useStore.getState().result?.winner : null
     if (winner) { useStory.setState({ after: winner }); actions.quit() }
-    useStory.setState({ open: null })
+    useStory.setState({ open: null, soon: false })
   }
   // The match is set up behind the last blow, so that its universe is already there when the light opens.
   const wake = (side: Color) => { playSide(side); actions.launch() }
   const begin = () => {
     const there = () => useStore.getState().phase !== 'landing'
     const enter = () => {
-      useStory.setState({ open: null })
+      useStory.setState({ open: null, soon: false })
       // The first pictures of a new place come slowly. The light opens once they flow.
       const since = performance.now()
       let last = since, good = 0
@@ -84,7 +94,7 @@ export function StoryHost() {
   // The clouds are already there while the rest of the story is fetched.
   return <>
     {open && <Suspense fallback={open === 'story' ? null : <div style={{ position: 'fixed', inset: 0, zIndex: 20, background: '#0c0820' }} />}>
-      <StoryMode key={open === 'story' ? 'story' : 'match'} onWake={wake} onSide={begin} onClose={close} />
+      <StoryMode key={`${open}${again}`} onLost={() => setAgain((n) => n + 1)} onWake={wake} onSide={begin} onClose={close} />
     </Suspense>}
     <Clouds />
   </>

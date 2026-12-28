@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { file } from '../files'
+import { fetchAhead } from '../keep'
 import { breathe } from '../pace'
 import type { Point } from './actor'
 import { halo, Sparks, squares } from './effects'
-import { load } from './assets'
+import { load, release } from './assets'
 import type { Color } from '../game/rules'
 import { KINDS } from './dress'
 import { weather } from './ground'
@@ -13,7 +15,8 @@ import { PASTS } from './pasts'
 import { bit } from './progress'
 import { SHARED } from './planets'
 import type { Scene } from './scenes'
-import { DAWN, firmament, picture, pilgrims, planet, SKIES, vapour, type Planet } from './sky'
+import { isSmall } from '../scene/stage'
+import { DAWN, firmament, forgetSkies, picture, pilgrims, planet, SKIES, vapour, type Planet } from './sky'
 import { Stage } from './theatre'
 
 /**
@@ -30,6 +33,8 @@ export const around = (realm: Color | null): Scene[] => (realm ? PASTS[realm] : 
 export const UNIVERSE = (realm: Color | null) => [realm ? 'kings' : 'worlds', 'crystal-cage', 'astral-crown']
 /** Its pictures, fetched ahead. */
 export const warmSky = (realm: Color | null) => { for (const name of SKIES(realm)) picture(name).catch(() => {}) }
+/** The same, but only into the browser's store. */
+export const storeSky = (...realms: (Color | null)[]) => fetchAhead(realms.flatMap((r) => SKIES(r).map((n) => file(`story/sky/${n}.webp`))))
 /** From one island to the next: to the other side, higher, and further away. On a phone held upright they stand more above each other. */
 const spot = (i: number, slim: boolean): Point => slim ? [(i % 2 ? 1.9 : -1.9) + 0.35 * Math.sin(i * 1.9), i * 2.5, i * -4.9] : [(i % 2 ? 4.1 : -4.1) * (1 - i * 0.012) + 0.7 * Math.sin(i * 2.4), i * 1.12 + 0.28 * Math.sin(i * 2.3), i * -4.9]
 /** How near and how far the camera may be, and the space that it may fly through. */
@@ -106,7 +111,7 @@ const narrow = () => innerWidth < innerHeight * 0.8
 /** Builds the first universe while the player is still on their way to it. */
 export function beginUniverse() { if (!first) { const made = new Universe(null).build(); made.catch(() => { first = null }); first = { slim: narrow(), made } } }
 /** Lets go of it if the player goes elsewhere. */
-export const forgetUniverse = () => { first = null }
+export const forgetUniverse = () => { if (!first) return; const { made } = first; first = null; if (isSmall()) void made.then((u) => { u.stage.dispose(); release(new Set(), true); forgetSkies() }, () => {}) }
 /** The one that was begun ahead, if it is what is asked for. It is given away once. */
 export function begun(realm: Color | null) { if (realm || !first) return null; const { slim, made } = first; first = null; return slim === narrow() ? made : null }
 
@@ -150,7 +155,7 @@ export class Universe {
     s.sun.target.position.set(0, spots[this.last][1] / 2, -far); s.sun.position.set(-24, spots[this.last][1] / 2 + 26, 20 - far); s.sun.shadow.normalBias = 0.05; s.sun.shadow.bias = -0.0008
     const shine = (color: string, size: number, k: number) => { const h = halo(color, size); if (day) h.material.blending = THREE.NormalBlending; h.material.opacity = k; return h }
     warmSky(this.realm)
-    const [sky, files, cageFile, crownFile, , ...both] = await Promise.all([firmament(this.realm), load(UNIVERSE(this.realm)[0]), load('crystal-cage'), load('astral-crown'), document.fonts.load("500 24px 'Crimson Pro'"), planet('w', ...mood.white, (c, z, k) => shine(c, z, k)), planet('b', ...mood.black, (c, z, k) => shine(c, z, k))])
+    const [sky, files, cageFile, crownFile, , ...both] = await Promise.all([firmament(this.realm), load(UNIVERSE(this.realm)[0]), load('crystal-cage'), load('astral-crown'), document.fonts.load("500 24px 'Crimson Pro'").catch(() => {}), planet('w', ...mood.white, (c, z, k) => shine(c, z, k)), planet('b', ...mood.black, (c, z, k) => shine(c, z, k))])
     const minis = files.scene, planets = this.planets = { w: both[0], b: both[1] }
     s.scene.add(sky.group, planets.w.group, planets.b.group)
     for (const side of ['w', 'b'] as const) { const hit = new THREE.Mesh(new THREE.SphereGeometry(planets[side].size * 1.1, 16, 12), new THREE.MeshBasicMaterial({ visible: false })); hit.position.copy(planets[side].at); hit.userData.side = side; s.scene.add(hit); this.hits.push(hit) }

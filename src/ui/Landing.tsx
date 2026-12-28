@@ -1,19 +1,20 @@
 import '@fontsource/great-vibes/latin-400.css'
 import { useEffect, useRef, useState } from 'react'
 import { hush, play, warm as fetchSounds, whenHeard } from '../audio/engine'
-import { live } from '../scene/stage'
+import { file } from '../files'
+import { isSmall, live } from '../scene/stage'
 import { calm, useSettings } from '../settings'
 import { actions, useStore } from '../store'
 import { useStory } from '../story/progress'
 import { clouds } from '../story/dive'
-import { openStory, warmStory } from '../story/StoryHost'
+import { fetchLater, openStory, warmStory } from '../story/StoryHost'
 import './landing.css'
 
 const clamp = (t: number) => Math.min(1, Math.max(0, t))
 const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a))
 const ease = (t: number) => t * t * (3 - 2 * t)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-const art = (name: string) => `${import.meta.env.BASE_URL}opening/${name}.webp`
+const art = (name: string) => file(`opening/${name}.webp`)
 
 /**
  * Six pictures along the road: two from the story that everyone knows, two from King Edward's past and two from King
@@ -118,7 +119,9 @@ export function Landing() {
   const things = useRef<Thing[]>(null)
   things.current ??= layOut(pictures.length)
   /** Steps from the greeting to the threshold. The door is opened by hand. */
-  const steps = pictures.length + 2 - THRESHOLD, coarse = matchMedia('(pointer: coarse)').matches
+  const steps = pictures.length + 2 - THRESHOLD, coarse = matchMedia('(pointer: coarse)').matches, small = isSmall()
+  /** Behind the story a phone puts the whole road away: its layers would take room that the story needs. */
+  const away = useStory((s) => small && !!s.open && s.view !== 'loading')
 
   useEffect(() => {
     const box = scroller.current!, root = stage.current!, all = things.current!
@@ -212,10 +215,13 @@ export function Landing() {
         el.style.opacity = String(o.kind === 'cloud' ? on * (1 - span(w, last - 2.5, last) * 0.72) : on)
         el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) scale(${s}) rotate(${picture ? Math.sign(o.x) * 1.6 + sway * 0.3 : o.kind === 'lantern' ? sway * 3 : 0}deg)`
       })
-      if (w > 1) void warm()
+      // A phone builds the islands later, so that the walk stays smooth and little is held at once.
+      if (w > (small ? last - 1 : 1)) void warm()
       if (through > CLOUDS && !rising && !invited) { rising = true; void clouds(true) }
       if (opening ? through >= 1 : invited && shown > steps - 0.03) leave(!invited)
     }
+    // Once the opening stands and is quiet, the rest of the game is fetched behind it.
+    const later = setTimeout(() => { if (document.readyState === 'complete') fetchLater(); else addEventListener('load', fetchLater, { once: true }) }, 1200)
     let warmed = false
     const warm = () => { if (!warmed && !invited) { warmed = true; warmStory() } }
     frame = requestAnimationFrame(draw)
@@ -267,7 +273,7 @@ export function Landing() {
     for (const g of ['gesturestart', 'gesturechange'] as const) box.addEventListener(g, gesture)
     box.addEventListener('keydown', key)
     box.addEventListener('dblclick', twice)
-    return () => { cancelAnimationFrame(frame); sizes.disconnect(); back() }
+    return () => { cancelAnimationFrame(frame); clearTimeout(later); sizes.disconnect(); back() }
   }, [])
 
   // The Black King's laughter follows the player out, and dies away.
@@ -283,7 +289,8 @@ export function Landing() {
         {!invited && <button onClick={() => ways.current.story()}>Go to the story</button>}
         <button onClick={() => ways.current.universe()}>{invited ? 'Join the match' : 'Go to the chess universe'}</button>
       </nav>
-      <div style={{ height: `${(steps * STEP + 1) * 100}vh` }}>
+      {!invited && !away && <a className="normal-game" href="./classic.html">Play normal game</a>}
+      <div style={{ height: `${(steps * STEP + 1) * 100}vh`, display: away ? 'none' : undefined }}>
         <div className="stage" ref={stage}>
           <i className="sky" /><i className="sky dusk" /><i className="sky night" />
           <div className="comic"><img src={art('comic')} alt="" /><img className="real" src={art('universe')} alt="" /></div>

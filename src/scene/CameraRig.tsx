@@ -213,6 +213,8 @@ export function CameraRig() {
     })
     turned.observe(el)
     seated.current = seat
+    // Built anew in the middle of a match, it goes straight back to the player's side.
+    if (useStore.getState().phase === 'play') { Object.assign(now.current, seat()); Object.assign(goal.current, now.current) }
     // A flight of the camera waits with everything else.
     const stopPause = useStore.subscribe((s) => s.paused, (paused) => { if (tween.current !== riding.current) tween.current?.paused(paused) })
     const stopView = useStore.subscribe((s) => s.view, () => { if (useStore.getState().phase === 'play') { live.hear('gust', null, 0.5); fly(seat(), 1.3) } })
@@ -307,6 +309,8 @@ export function CameraRig() {
         if (e.timeStamp - tap.at < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 26) { tap.at = -1e9; tap.done = e.timeStamp; moving = false; return again(e) }
         Object.assign(tap, { at: e.timeStamp, x: e.clientX, y: e.clientY })
       }
+      // With reduced effects, one click on the board brings a player who looked around back to the own seat, unless it is about a piece.
+      if (!moving && !pan && e.type === 'pointerup' && calm() && !locked.current && useStore.getState().phase === 'play' && !useStore.getState().selected && onBoard(e)) live.resetView()
       // A click, not a drag, on the arena goes down to the board.
       if (!moving && !pan && e.type === 'pointerup' && useStore.getState().phase === 'universe' && pointed(e) === 'arena') live.enterArena()
       moving = false
@@ -334,6 +338,13 @@ export function CameraRig() {
       if (to === 'arena') live.enterArena()
       else if (to) fly(to, 2.2)
       else live.resetView()
+    }
+    /** Whether the pointer is on the board or on a piece that stands there. */
+    const board = new THREE.Box3(new THREE.Vector3(-5.2, -0.2, -5.2), new THREE.Vector3(5.2, 1.4, 5.2))
+    const onBoard = (e: MouseEvent) => {
+      const box = el.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera)
+      return ray.ray.intersectsBox(board)
     }
     /** Whoever or whatever the pointer is on out there, and a good place to see it from. */
     const ball = new THREE.Sphere()

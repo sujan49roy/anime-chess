@@ -106,6 +106,15 @@ export function lineOf(color: Color, type: PieceSymbol, part: Part, against?: Pi
   return pick(`${color}${type}${part}`, LINES[`${color}${type}`][part], random)
 }
 
+/** How many more captures pass without a word. */
+let quiet = Math.floor(Math.random() * 3)
+/** Whether they speak in this capture: about one in three, never two in a row, so that words stay something special. */
+export function speaks(random = Math.random) {
+  if (quiet > 0) { quiet--; return false }
+  quiet = 1 + Math.floor(random() * 3)
+  return true
+}
+
 export interface Speech { key: number; color: Color; type: PieceSymbol; part: Part; text: string; /** Which side of the screen the speaker stands on. */ left: boolean }
 /** The speech plates now on the screen. */
 export const useWords = create<{ said: Speech[] }>()(() => ({ said: [] }))

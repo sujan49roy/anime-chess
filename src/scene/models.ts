@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { loadFile } from './gltf'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { PieceSymbol } from '../game/rules'
+import { isSmall } from './stage'
+import { thin } from './thin'
 
 /** Both sides share the geometry and textures; only the glaze differs. */
 export interface Part { geometry: THREE.BufferGeometry; w: THREE.Material; b: THREE.Material }
@@ -84,6 +86,7 @@ export async function loadModels(): Promise<Models> {
     try { models[type as PieceSymbol] = readModel((await loadFile(`models/${file}`)).scene) }
     catch (e) { console.warn(`Could not load ${file}; using the stand-in.`, e) }
   }))
+  if (isSmall()) await thin(Object.values(models).flatMap((m) => m.parts.map((p) => p.geometry))).catch(() => {}) // then with all of them
   return models
 }
 

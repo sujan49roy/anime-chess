@@ -1,7 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import type { Color, PieceSymbol, Square } from '../game/rules'
+import type { Color, MoveEvent, PieceSymbol, Square } from '../game/rules'
+import { now } from '../clock'
 import { calm, useSettings } from '../settings'
 import { useStore } from '../store'
 import { setFar } from './far'
@@ -47,7 +48,7 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
     if (!made.current.has(form)) made.current.set(form, { w: pair('w'), b: pair('b') })
     return [type, made.current.get(form)!]
   })), [forms, models, particles])
-  const spirit = useSpirit(models)
+  const spirit = useSpirit(models), chase = useRef<{ film: NonNullable<typeof live.film>; a: THREE.Vector3; b: THREE.Vector3; goes: number; lands: number } | null>(null)
   const { gl, scene, camera } = useThree()
   // Both kings get the faces they are afraid with, made ready before anyone needs them.
   useEffect(() => {
@@ -84,18 +85,39 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
     /** The king who is checkmated is still afraid, and those around him with him. */
     let dying = false
     const feel = () => {
-      const { check, checkers, selected, targets, pieces, result } = useStore.getState(), on = (s: Square) => pieces.find((p) => p.square === s), at = (s: Square) => squareToWorld(s)
+      const { check, checkers, selected, targets, pieces, result: ended, replay } = useStore.getState(), result = replay ? null : ended, on = (s: Square) => pieces.find((p) => p.square === s), at = (s: Square) => squareToWorld(s)
       const marked = new Set(selected ? targets.flatMap((t) => on(t)?.id ?? []) : []), king = check && danger && (!result || dying) ? on(check) : null, winner = result?.by === 'checkmate' && danger && !dying ? result.winner : null
       animator.mood = calm() || (!king && !marked.size && !winner) ? EVEN : { king: king ? { id: king.id, at: at(check!) } : null, threats: king ? checkers.map((s) => ({ id: on(s)!.id, at: at(s) })) : [], marked, by: selected && at(selected), winner }
+    }
+    /** The camera goes along beside a move that is shown again. A capture has a view of its own. */
+    const shoot = (e: MoveEvent) => {
+      chase.current = null
+      if (e.captured && animator.wakes(e)) return
+      const a = squareToWorld(e.from), b = squareToWorld(e.to), way = b.clone().sub(a).normalize(), t = live.clock, goes = t + (live.alive?.goes ?? 0), lands = t + live.lands
+      const others = [...animator.actors].flatMap(([id, { object: o }]) => (id !== e.id && o.visible ? [o.position.clone()] : []))
+      live.film = { at: a.clone(), way, others, from: t + 0.05, until: lands + 1.6, blow: lands, reach: 1.3 }
+      chase.current = { film: live.film, a, b, goes, lands }
     }
     const stop = useStore.subscribe((s) => s.move, ({ event, dropped, seq }) => {
       danger = dying = false
       if (!event) return place()
       animator.play(event, dropped)
       feel()
-      const { check, checkers, result, pieces } = useStore.getState()
-      if (!check && !result) return
+      const { check, checkers, result: ended, pieces, replay } = useStore.getState(), result = replay ? null : ended
       const still = () => useStore.getState().move.seq === seq
+      if (replay) {
+        shoot(event)
+        const acts = (live.settled - now()) / 1000
+        live.settled = now() + (acts / live.pace + (replay === 'last' ? Animator.QUIET : 0)) * 1000
+        // The last picture is the face of the king who has nowhere left to go.
+        if (replay === 'last' && check) animator.after(acts, () => {
+          if (!still()) return
+          const v = squareToWorld(check), king = pieces.find((p) => p.square === check)!, threat = squareToWorld(checkers[0])
+          live.pace = 1
+          animator.quietly(king.id, threat); animator.portrait(king.id, v, facing(king.color), threat)
+        })
+      }
+      if (!check && !result) return
       if (result?.by === 'checkmate') {
         const king = (c: Color) => pieces.find((p) => p.type === 'k' && p.color === c)!.id, loser = king(result.winner === 'w' ? 'b' : 'w'), threat = squareToWorld(checkers[0])
         if (calm()) {
@@ -106,7 +128,7 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
         animator.after(live.lands, () => { if (still()) { danger = dying = true; feel(); animator.finale(king(result.winner!), loser, threat) } })
         animator.after(live.lands + AFRAID, () => { if (still()) { danger = false; feel() } })
         animator.after(live.lands + Animator.LAST, () => { if (still()) { danger = true; dying = false; feel(); particles.checkmate() } })
-      } else if (check && !calm()) animator.after(live.lands + 0.25, () => {
+      } else if (check && !calm() && replay !== 'last') animator.after(live.lands + 0.25, () => {
         if (!still()) return
         const v = squareToWorld(check), king = pieces.find((p) => p.square === check)!
         danger = true; feel()
@@ -122,9 +144,11 @@ export function Pieces({ models, forms }: { models: Models; forms: Forms }) {
   const drag = useRef<string | null>(null)
   useFrame(({ camera, size, gl }, passed) => {
     // Tests can slow time down to look at one moment.
-    const { __pace } = window as unknown as { __pace?: (delta: number) => number }, delta = import.meta.env.DEV && __pace ? __pace(passed) : passed
+    const { __pace } = window as unknown as { __pace?: (delta: number) => number }, delta = (import.meta.env.DEV && __pace ? __pace(passed) : passed) * live.pace
     if (useStore.getState().paused) return // a picture may still be drawn, when the window changes its size
     animator.update(Math.min(delta, 0.25))
+    const along = chase.current
+    if (along && along.film === live.film) along.film.at.lerpVectors(along.a, along.b, THREE.MathUtils.smoothstep(live.clock, along.goes, along.lands))
     // From out in the sky the pieces are a few dots high, and a fraction of their faces is enough.
     const small = camera.position.length() > 62
     for (const { object } of animator.actors.values()) for (const m of object.children) setFar(m as THREE.Mesh, small, 40)

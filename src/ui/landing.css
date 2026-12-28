@@ -75,3 +75,15 @@
 @media (max-aspect-ratio: 9/10) { .picture { --w: 88vw; } .cloud { width: 76vw; } .words.hero { top: 12vh; } }
 /* A phone on its side: little height, so the words stand in one row and leave the road free. */
 @media (max-height: 520px) { .words.hint { flex-direction: row; justify-content: center; bottom: max(14px, env(safe-area-inset-bottom)); } .hint .play { min-width: 170px; min-height: 48px; } .words.hero { top: 6vh; } .words.end { top: 3vh; gap: 2px; } }
+
+/* Ordinary chess on a flat board, a page of its own. It stands to the left of the sound button. */
+.normal-game { position: fixed; z-index: 6; top: calc(max(12px, env(safe-area-inset-top)) + 2px); right: calc(max(12px, env(safe-area-inset-right)) + 206px); display: grid; place-items: center; height: 44px; padding: 0 15px; border: 2px solid var(--ink); border-radius: 22px; background: var(--porcelain); color: var(--ink); font: 400 14px/1 var(--display); text-decoration: none; white-space: nowrap; }
+.normal-game:hover { background: #ffefc6; }
+/* Where the two buttons would reach over the words before the door, those stand below them. */
+@media (min-aspect-ratio: 9/10) and (min-height: 521px) and (max-width: 1800px) { .landing .words.end { top: calc(max(12px, env(safe-area-inset-top)) + 54px); gap: 0; } .landing .words.end h2 { font-size: min(5.6vw, 8.2vh); } }
+/* Held upright, a phone has room for both only from edge to edge. */
+@media (max-width: 700px) and (orientation: portrait) { .normal-game { right: auto; left: max(12px, env(safe-area-inset-left)); padding: 0 8px; font-size: 12.5px; } }
+@media (max-height: 520px) and (max-width: 960px) { .normal-game { right: auto; left: max(12px, env(safe-area-inset-left)); } }
+@media (max-height: 520px) and (max-width: 700px) { .normal-game { padding: 0 8px; font-size: 12.5px; } .landing .words h1 { font-size: 34px; } .landing .words.end h2 { font-size: min(5vw, 32px); } }
+@media (max-height: 520px) and (max-width: 600px) { .landing .words h1, .landing .words.end h2 { font-size: 26px; } }
+@media (max-width: 380px) and (orientation: portrait) { .normal-game { left: 8px; padding: 0 6px; font-size: 11.5px; } }

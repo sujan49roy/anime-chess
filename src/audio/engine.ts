@@ -13,7 +13,7 @@ import { afterLabel } from './label'
  *
  * `balance.ts` says which part a sound plays and how loud that part is. What is known here is when, where and how often
  * a sound is heard, and what makes way for what. Little is heard at once: that is clearer, and a busy computer can keep up.
- * The music does not pass through here; see `score.ts`.
+ * The music does not pass through here; see `score.ts`. So each of the two has a loudness of its own in the settings.
  */
 interface Entry { pack: string; takes: [number, number][]; /** Seconds from its start until the moment it is about. */ lead?: number; loop?: boolean; /** Its loudest moment, in LUFS. */ loud: number }
 interface Book { packs: Record<string, number>; /** Changes with what is in a pack, so that no browser plays an old one that it has kept. */ marks: Record<string, string>; sounds: Record<string, Entry>; instruments: Record<string, [number, number, number][]> }
@@ -41,6 +41,8 @@ export const now = () => ctx?.currentTime ?? 0
 export const context = () => ctx
 /** Whether sound runs at this moment: allowed, and neither paused nor out of sight. */
 export const flowing = () => audible() && !held.size
+/** How loud everything that passes through here is: nothing while sound is off, and otherwise as the player likes it. */
+const loudness = () => { const { sound, effects } = useSettings.getState(); return sound ? effects : 0 }
 /** Runs once sound is allowed; at once if it already is. */
 export function whenHeard(run: () => void) { if (ctx) run(); else ready.add(run) }
 
@@ -74,7 +76,7 @@ function open(by?: Event) {
     limit.connect(back).connect(ctx.destination)
     end = back
     ear = ctx.createAnalyser(); ear.fftSize = 2048; back.connect(ear)
-    wire(ctx, limit)
+    wire(ctx, limit); all.gain.value = loudness()
     woken = by?.timeStamp ?? -1
     const c = ctx, tell = () => { if (c.state === 'running') useAwake.setState({ awake: true }) }
     c.addEventListener('statechange', tell)
@@ -110,7 +112,7 @@ function watch() {
   ear!.getFloatTimeDomainData(samples)
   for (const v of samples) if (!(Math.abs(v) <= peak)) peak = Math.abs(v) // one broken number makes it NaN, and it stays so
   // Nothing at all is heard, although something is playing.
-  if (peak > 1e-7 || ![...voices].some((v) => v.from < time - 1 && v.until > time && v.gain.gain.value > 0.02)) loud = t
+  if (peak > 1e-7 || !loudness() || ![...voices].some((v) => v.from < time - 1 && v.until > time && v.gain.gain.value > 0.02)) loud = t
   // The sound's own clock falls behind when the computer is too busy to keep up. Then more is written ahead.
   if (c.state !== 'running' || !since) { since = t; sinceTime = time }
   const late = t - since > 6000 && (time - sinceTime) * 1000 < (t - since) * 0.88 && ahead < 0.2
@@ -128,10 +130,10 @@ export function startAudio() {
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else open() })
   setInterval(watch, 1000)
   useSettings.subscribe((s, was) => {
-    if (s.sound === was.sound) return
-    if (s.sound) open()
+    if (s.sound === was.sound && s.effects === was.effects) return
+    if (s.sound && !was.sound) open()
     if (!ctx) return
-    all.gain.cancelScheduledValues(ctx.currentTime); all.gain.setTargetAtTime(s.sound ? 1 : 0, ctx.currentTime, 0.06)
+    all.gain.cancelScheduledValues(ctx.currentTime); all.gain.setTargetAtTime(loudness(), ctx.currentTime, 0.06)
     if (!s.sound) setTimeout(() => { if (!useSettings.getState().sound) void ctx!.suspend() }, 400)
   })
 }
@@ -200,7 +202,7 @@ export function play(name: string, how: How = {}): Voice | null {
   const s = book.sounds[name]
   if (!s) { if (import.meta.env.DEV) console.warn(`no sound "${name}"`); return null }
   const part = partOf(name)
-  if (part === 'none' || (!audible() && !(ctx instanceof OfflineAudioContext))) return null
+  if (part === 'none' || (!(audible() && loudness()) && !(ctx instanceof OfflineAudioContext))) return null
   const c = ctx!, i = how.take ?? choose(name), b = here.get(`${name}.${i}`), asked = c.currentTime
   if (b) return start(name, b, how, 0)
   // Not there yet: heard as soon as it is, unless its moment has long passed.

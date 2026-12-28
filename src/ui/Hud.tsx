@@ -7,7 +7,8 @@ import { other, type Color, type PieceSymbol, type Promotion } from '../game/rul
 import { live } from '../scene/stage'
 import { canTurn, sideways } from '../phone'
 import { useSettings } from '../settings'
-import { actions, useStore, type Level } from '../store'
+import { actions, savedMatch, useStore, type Level } from '../store'
+import { SoundMix, Switch } from './SoundMix'
 
 const GLYPH: Record<PieceSymbol, string> = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' }
 const SIDE = { w: 'White', b: 'Black' }
@@ -71,11 +72,12 @@ const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as con
 /** The player first chooses whom to play, and then presses Play. */
 function Start() {
   const [rival, setRival] = useState<'friend' | 'computer'>(ONLINE_READY ? 'friend' : 'computer'), [level, setLevel] = useState<Level>(useStore.getState().level), [side, setSide] = useState<Color>(useStore.getState().side)
-  const notice = useStore((s) => s.notice)
+  const notice = useStore((s) => s.notice), [left] = useState(savedMatch)
   return (
     <form className="panel start" aria-label="Choose a match" onSubmit={(e) => { e.preventDefault(); if (rival === 'friend') actions.goOnline(null); else actions.start('computer', level, side) }}>
       <h2>Choose a match</h2>
       {notice && <p className="notice" role="alert">{notice}</p>}
+      {left && <button type="button" className="gold left" onClick={actions.resume}>Continue your match<small>{SIDE[left.side]} against the computer, move {Math.floor(left.moves.length / 2) + 1}</small></button>}
       <fieldset className="rivals">
         <legend className="hidden">Who you play</legend>
         <label><input type="radio" name="rival" checked={rival === 'friend'} disabled={!ONLINE_READY} onChange={() => setRival('friend')} />
@@ -91,7 +93,7 @@ function Start() {
         <legend className="hidden">Computer level</legend>
         {LEVELS.map(([l, name]) => <label key={l}><input type="radio" name="level" checked={level === l} onChange={() => setLevel(l)} /><span>{name}</span></label>)}
       </fieldset>}
-      <button className="gold play">Play</button>
+      <button className={left ? 'play' : 'gold play'}>{left ? 'Start a new match' : 'Play'}</button>
       {canTurn() ? <button type="button" className="plain turn" onClick={() => void sideways()}>Turn sideways and fill the screen</button> : <small className="turn">Turn your phone sideways for a wider view.</small>}
     </form>
   )
@@ -134,12 +136,12 @@ function Promote({ color }: { color: Color }) {
 
 function Over() {
   const names = useNames()
-  const { result, mode, online } = useStore()
+  const { result, mode, online, replay } = useStore(), calm = useSettings((s) => s.calm)
   const side = useStory((s) => s.side) // a match of the story can be tried again from the other side
   const [seen, setSeen] = useState(false)
   // Let the last move and the falling embers play out first.
   useEffect(() => after(Math.max(useSettings.getState().calm ? 1200 : 2200, live.settled - now() + 600), () => setSeen(true)), [])
-  if (!result || !seen) return null
+  if (!result || !seen || replay) return null
   const by = result.by === 'agreement' ? 'You agreed a draw.' : `By ${result.by}.`
   const title = !result.winner ? 'It’s a draw' : names[result.winner] === 'You' ? 'You win' : `${names[result.winner]} wins`
   const asked = online?.asked, gone = online && !online.friendStays
@@ -147,6 +149,7 @@ function Over() {
     <section className="panel" role="dialog" aria-label="Game over">
       <h2>{title}</h2>
       <p>{by}{asked && asked !== online.you ? ' Your friend wants a rematch.' : ''}</p>
+      {result.by === 'checkmate' && !side && !calm && <button onClick={actions.watch}>Watch the final moves</button>}
       {gone ? <p>Your friend has left.</p> : <button className="gold" disabled={!!asked && asked === online?.you} onClick={actions.restart}>
         {asked === online?.you && asked ? 'Waiting for your friend' : mode === 'online' ? 'Rematch' : 'Play again'}
       </button>}
@@ -164,7 +167,7 @@ function Herald() {
   latest.current = names
   useEffect(() => {
     setShown(null)
-    if (!mode || (!check && !result)) return
+    if (!mode || (!check && !result) || useStore.getState().replay) return
     const { turn } = useStore.getState(), you = (c: Color) => latest.current[c] === 'You'
     const say = result?.by === 'checkmate' ? { title: 'Checkmate', line: you(result.winner!) ? 'The enemy king has fallen.' : `${latest.current[turn] === 'You' ? 'Your' : `${SIDE[turn]}’s`} king has fallen.`, tone: you(turn) ? 'danger' : 'triumph' }
       : result?.by === 'stalemate' ? { title: 'Stalemate', line: 'No legal move is left, so nobody wins.', tone: 'quiet' }
@@ -203,10 +206,6 @@ function Messages() {
   )
 }
 
-function Switch({ label, on, change }: { label: string; on: boolean; change(on: boolean): void }) {
-  return <button className="switch" role="switch" aria-checked={on} onClick={() => change(!on)}><span>{label}</span><i aria-hidden="true" /></button>
-}
-
 /** The one settings button, with everything that is not a chess move inside it. */
 function Settings({ showScore }: { showScore?(): void }) {
   const [open, setOpen] = useState(false), [asking, setAsking] = useState<'restart' | 'quit' | null>(null)
@@ -232,7 +231,7 @@ function Settings({ showScore }: { showScore?(): void }) {
       {open && (
         <div className="menu" role="dialog" aria-label="Settings">
           {asking ? <>
-            <p>{asking === 'restart' ? (friend ? 'Ask your friend to start this game over?' : 'Start this game over?') : playing ? (friend ? 'Quit the match? Your friend wins it.' : 'Quit this game? It will not be saved.') : 'Leave this match?'}</p>
+            <p>{asking === 'restart' ? (friend ? 'Ask your friend to start this game over?' : 'Start this game over?') : playing ? (friend ? 'Quit the match? Your friend wins it.' : 'Quit this game? You cannot go on with it later.') : 'Leave this match?'}</p>
             <button className="danger" autoFocus onClick={() => { if (asking === 'restart') actions.restart(); else actions.quit(); close() }}>{asking === 'restart' ? (friend ? 'Ask to restart' : 'Restart') : 'Quit'}</button>
             <button onClick={() => setAsking(null)}>Keep playing</button>
           </> : <>
@@ -240,6 +239,7 @@ function Settings({ showScore }: { showScore?(): void }) {
             {started && !friend && !result && <button onClick={() => { close(); actions.pause(true) }}>Pause</button>}
             {started && !result && <button disabled={!moveCount || !!online?.asked || online?.status === 'reconnecting'} onClick={() => setAsking('restart')}>Restart</button>}
             <button onClick={() => (mode ? setAsking('quit') : actions.quit())}>Quit</button>
+            <SoundMix />
             <Switch label="Reduced effects" on={calm} change={(calm) => useSettings.setState({ calm })} />
             {canFill && <Switch label="Full screen" on={full} change={(on) => void (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen()).catch(() => {})} />}
             {delay?.you != null && <small>Delay to the server: you {delay.you} ms{delay.friend != null && `, friend ${delay.friend} ms`}</small>}
@@ -272,8 +272,10 @@ export function Hud() {
     const code = actions.invitedTo()
     if (code && ONLINE_READY && !useStore.getState().mode) actions.goOnline(code)
   }, [])
+  const replay = useStore((s) => s.replay)
   // Out in the open nothing lies over the sky but the one small settings button.
   const [score, setScore] = useState(false), closeScore = useCallback(() => setScore(false), [])
+  if (replay && phase === 'play') return <div className="hud reel"><button autoFocus onClick={actions.unwatch}>Skip</button></div>
   if (phase === 'universe') return <div className={`hud universe${paused ? ' still' : ''}`}><Settings />{paused && <Paused />}</div>
   return (
     <div className={`hud${paused ? ' still' : ''}`}>

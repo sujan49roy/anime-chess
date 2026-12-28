@@ -3,9 +3,11 @@ import { FLIGHTS, type Flight, type News, type Order } from './flights'
 type Name = keyof typeof FLIGHTS
 let beside: Worker | null = null, here = false
 const listeners = new Map<string, (news: News) => void>(), arrived = new Set<() => void>()
+/** Safari, and every browser on an iPhone or iPad, which are Safari inside. Its engine often stops the whole page when a canvas is drawn from another thread. */
+const safari = /iphone|ipad|ipod|^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent)
 /** Starts the clouds' own thread. Where there is none, or not yet, they are drawn by the page itself. */
 function start() {
-  if (beside || typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return
+  if (beside || safari || typeof Worker === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return
   try {
     beside = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     beside.onmessage = ({ data }: MessageEvent<'here' | { name: Name; news: News }>) => {

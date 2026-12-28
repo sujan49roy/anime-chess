@@ -7,6 +7,7 @@ import type { MatchState } from './game/protocol'
 import { Game, type Color, type Ending, type MoveEvent, type Piece, type Promotion, type Result, type Square } from './game/rules'
 import { live } from './scene/stage'
 import { calm } from './settings'
+import { useStory } from './story/progress'
 
 export type { Level }
 export type Phase = 'landing' | 'universe' | 'play'
@@ -54,6 +55,24 @@ export interface State {
   paused: boolean
   notice: string | null
   online: OnlineState | null
+  /** The end of the match is being shown again: which part of it. The board then shows an earlier position, and nothing else changes. */
+  replay: 'on' | 'last' | null
+}
+
+/** A match against the computer, kept on this device after every move, so that a closed page loses nothing. */
+interface Saved { level: Level; side: Color; moves: string[]; wins: Record<Color, number>; /** Whether it is the match of the story. */ story: boolean }
+const KEY = 'anime-chess:match'
+const keep = (m: Saved | null) => { try { if (m) localStorage.setItem(KEY, JSON.stringify(m)); else localStorage.removeItem(KEY) } catch { /* private mode */ } }
+/** The match that was left unfinished, if there is one that can still be played. */
+export function savedMatch(): (Saved & { game: Game }) | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null
+    if (!m || !['easy', 'medium', 'hard'].includes(m.level) || !['w', 'b'].includes(m.side) || !Array.isArray(m.moves) || !m.moves.length) return null
+    const game = new Game()
+    for (const u of m.moves) if (typeof u !== 'string' || !play(game, u)) return null
+    const won = (c: Color) => (Number.isInteger(m.wins?.[c]) ? m.wins[c] : 0)
+    return game.result ? null : { level: m.level, side: m.side, moves: m.moves, wins: { w: won('w'), b: won('b') }, story: m.story === true, game }
+  } catch { return null }
 }
 
 let game = new Game()
@@ -77,7 +96,7 @@ const CLEAR = { selected: null, targets: [] as Square[], promoting: null }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
     phase: 'landing', leaving: false, mode: null, side: 'w', level: 'medium', ...read(), wins: { w: 0, b: 0 }, last: null,
-    move: { seq: 0, event: null, dropped: false }, ...CLEAR, view: 'w', thinking: false, paused: false, notice: null, online: null,
+    move: { seq: 0, event: null, dropped: false }, ...CLEAR, view: 'w', thinking: false, paused: false, notice: null, online: null, replay: null,
   })),
 )
 const set = useStore.setState
@@ -96,8 +115,17 @@ export function movable(): Color | null {
 export const canMove = (square: Square) => game.targets(square).length > 0
 
 function show(event: MoveEvent | null, dropped = false) {
+  cut()
   set({ ...read(), ...CLEAR, last: lastOf(), move: { seq: ++seq, event, dropped } })
+  const { mode, level, side, wins, result } = get()
+  if (mode === 'computer') keep(game.moves.length && !result ? { level, side, moves: game.moves, wins, story: !!useStory.getState().side } : null)
 }
+
+/** How many moves are shown again at the end, and how slowly: the ones before, and the very last. */
+const SHOWN = 3, SLOW = 0.8, SLOWEST = 0.55
+let reel = 0
+/** Ends what is being shown again, without putting the pieces back. */
+function cut() { reel++; live.pace = 1; if (get().replay) set({ replay: null }) }
 function reset() {
   actions.pause(false)
   request++
@@ -159,6 +187,7 @@ const askAgain = () => net?.send({ t: 'move', u: 'a1a1', n: -1 })
 
 /** The full match from the server, which always wins over what this device shows. */
 function receive(s: MatchState) {
+  actions.unwatch()
   const newRound = s.round !== round, mine = game.moves
   round = s.round
   const agree = !newRound && s.moves.slice(0, mine.length).every((u, i) => u === mine[i]) && mine.slice(0, s.moves.length).every((u, i) => u === s.moves[i])
@@ -243,7 +272,41 @@ export const actions = {
     clearTimeout(resync)
     if (get().online) { putMatchInUrl(null); set({ online: null }) }
   },
-  chooseMatch() { actions.leaveOnline(); set({ mode: null }); reset() },
+  chooseMatch() { if (get().mode === 'computer') keep(null); actions.leaveOnline(); set({ mode: null }); reset() },
+  /** Goes on with the match that was left. */
+  resume() {
+    const m = savedMatch()
+    if (!m) return
+    actions.leaveOnline()
+    actions.pause(false)
+    request++
+    game = m.game
+    useStory.setState({ side: m.story ? m.side : null })
+    set({ mode: 'computer', level: m.level, side: m.side, view: m.side, wins: m.wins, thinking: false, notice: null })
+    show(null)
+    askComputer()
+  },
+
+  /** Shows the last moves of a match that ended in checkmate once more, slowly and from close by. */
+  watch() {
+    if (get().result?.by !== 'checkmate' || get().replay || calm()) return
+    const { moves } = game, film = new Game(game.fen), first = Math.max(0, moves.length - SHOWN), id = ++reel
+    const put = (event: MoveEvent | null) => {
+      const m = film.moves.at(-1), n = film.moves.length
+      live.pace = !event ? 1 : n === moves.length ? SLOWEST : SLOW
+      set({ replay: n === moves.length ? 'last' : 'on', pieces: film.pieces, turn: film.turn, check: film.inCheck ? film.king(film.turn).square : null, checkers: film.checkers, last: m ? { from: m.slice(0, 2) as Square, to: m.slice(2, 4) as Square } : null, move: { seq: ++seq, event, dropped: false } })
+    }
+    const next = () => {
+      if (id !== reel) return
+      if (film.moves.length === moves.length) return actions.unwatch()
+      put(play(film, moves[film.moves.length]))
+      after(Math.max(0, live.settled - now()) + 400, next)
+    }
+    for (const u of moves.slice(0, first)) play(film, u)
+    put(null)
+    after(2600, next) // whoever fell in these moves comes back from the stands first
+  },
+  unwatch() { if (get().replay) show(null) },
   /** Leaves the match and the universe, back to the opening. */
   quit() { actions.chooseMatch(); set({ phase: 'landing', leaving: false }) },
 

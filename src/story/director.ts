@@ -12,7 +12,8 @@ import { BLOW, clash, TAKEN } from './clash'
 import { ENDINGS } from './outcomes'
 import type { Scene } from './scenes'
 import { Stage, Theatre } from './theatre'
-import { around, begun, UNIVERSE, Universe, VOW, warmSky } from './universe'
+import { forgetSkies, SKIES } from './sky'
+import { around, begun, storeSky, UNIVERSE, Universe, VOW, warmSky } from './universe'
 
 /**
  * Runs the story: the universe of planets, the story and the life on each of them, the choice at the Crown, and
@@ -30,7 +31,7 @@ const MOOD: Record<string, Mood> = {
 const FADE = 0.7
 /** The parts of the page that move with the picture, at every frame. */
 /** Where a speech bubble can be, seen from the speaker's head. */
-type Side = 'above' | 'right' | 'left' | 'below'
+type Side = 'above' | 'right' | 'left' | 'below' | /** Wherever the picture is empty. */ 'free'
 const SIDES: Side[] = ['above', 'right', 'left', 'below']
 
 export interface Page { canvas: HTMLCanvasElement; veil: HTMLElement; line(): HTMLElement | null; labels(): HTMLElement | null; ring(): SVGCircleElement | null }
@@ -116,7 +117,7 @@ export class Director {
     // Above the head if there is room. Otherwise beside the face or under it, wherever the fewest faces are covered.
     const who = said.of ?? (said.who ?? '').toLowerCase(), heads = n.stage.heads(W, H), own = heads.find((o) => o.names.includes(who))?.box
     const inside = (cx: number, cy: number): [number, number] => [Math.min(W - w / 2 - 14, Math.max(w / 2 + 14, cx)), Math.min(H - 40, Math.max(h + 76, cy))]
-    const above = inside(x, Math.min(H - 104, y)), places: Record<Side, [number, number]> = { above, right: above, left: above, below: above }
+    const above = inside(x, Math.min(H - 104, y)), b = this.bubble, places: Record<Side, [number, number]> = { above, right: above, left: above, below: above, free: b.free }
     if (own) {
       const middle = (own[1] + own[3]) / 2 + h / 2
       places.right = inside(own[2] + w / 2 + 16, middle); places.left = inside(own[0] - w / 2 - 16, middle); places.below = inside(x, own[3] + h + 16)
@@ -127,10 +128,19 @@ export class Director {
       const over = Math.max(0, Math.min(cx + w / 2, box[2]) - Math.max(cx - w / 2, box[0])) * Math.max(0, Math.min(cy, box[3]) - Math.max(cy - h, box[1]))
       return sum + (names.includes(who) ? 2 : own ? Math.min(1, (3 * size(box)) / size(own)) : 1) * over / size(box)
     }, 0)
-    const shot = n.stage.shots.findLastIndex((s) => s.t <= n.t), b = this.bubble, was = b.side, fresh = b.el !== el || b.shot !== shot
+    if (b.el !== el) b.free = places.free = [0, 0]
+    const shot = n.stage.shots.findLastIndex((s) => s.t <= n.t), was = b.side, fresh = b.el !== el || b.shot !== shot
     if (fresh || covered(places[b.side]) > 0.12) {
-      const cost = (side: Side) => covered(places[side]) + (side === 'above' ? 0 : side === 'below' ? 0.1 : 0.05) - (!fresh && side === b.side ? 0.1 : 0)
-      b.side = SIDES.reduce((best, side) => (cost(side) < cost(best) ? side : best))
+      const cost = (side: Side) => covered(places[side]) + (side === 'above' ? 0 : side === 'free' ? 0.15 : side === 'below' ? 0.1 : 0.05) - (!fresh && side === b.side ? 0.1 : 0)
+      // Where a face would be hidden on every side, as on a small screen, it goes to the nearest place that is empty.
+      if (Math.min(...SIDES.map((side) => covered(places[side]))) > 0.12) {
+        let least = Infinity
+        for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+          const spot = inside((i / 6) * W, (j / 6) * H), all = covered(spot) + Math.hypot(spot[0] - x, spot[1] - y) / Math.max(W, H)
+          if (all < least) { least = all; places.free = b.free = spot }
+        }
+      }
+      b.side = (places.free[0] ? [...SIDES, 'free' as const] : SIDES).reduce((best, side) => (cost(side) < cost(best) ? side : best))
     }
     // It keeps to its place within a shot, and glides if it has to change it.
     const [tx, ty] = places[b.side], fade = Math.exp(-Math.abs(n.t - b.t) * 7)
@@ -147,7 +157,7 @@ export class Director {
     el.classList.toggle('from-right', level && b.side === 'left' && Math.abs(cx + w / 2 - own[0]) < 20)
     el.classList.toggle('far', behind || b.side !== 'above' || Math.abs(x - cx) > w / 2 - 26 || Math.abs(y - cy) > 24)
   }
-  private bubble = { el: null as HTMLElement | null, shot: -1, side: 'above' as Side, t: 0, x: 0, y: 0, dx: 0, dy: 0 }
+  private bubble = { el: null as HTMLElement | null, shot: -1, side: 'above' as Side, free: [0, 0] as [number, number], t: 0, x: 0, y: 0, dx: 0, dy: 0 }
   private mouth = new THREE.Vector3(); private face = new THREE.Vector3()
   private spot = { x: 0, y: 0, k: 0 }
   /** How large a name is written. Asking the page at every frame would make it lay itself out again each time. */
@@ -250,13 +260,14 @@ export class Director {
   private fresh() { const { realm, told } = get(), i = around(realm).findIndex((_, k) => !(told & bit(realm, k))); return i < 0 ? around(realm).length : i }
   /** Builds the planets that everyone knows, or those of one king. Only one universe is kept at a time. */
   private async world(realm: Color | null) {
-    set({ realm }); warmSky(realm)
+    set({ realm }); if (!isSmall()) warmSky(realm)
     if (this.universe?.realm === realm) return
     const before = this.universe, next = await (begun(realm) ?? new Universe(realm).build())
     if (this.gone) return next.stage.dispose()
     await this.theatre.ready(next.stage)
     this.universe = next
     before?.stage.dispose()
+    if (isSmall()) forgetSkies(SKIES(realm))
   }
   private get scenes() { return around(get().realm) }
   /** How many places the camera can fly to: the stories, and the Crown at the end. */
@@ -410,7 +421,7 @@ export class Director {
   /** Rises above the islands, to where the planets of the two kings hang side by side. The camera stays the player's. */
   private async choice() {
     for (const n of UNIVERSE('w')) void load(n).catch(() => {})
-    warmSky('w'); warmSky('b')
+    if (isSmall()) storeSky(null, 'w', 'b'); else { warmSky('w'); warmSky('b') }
     const here = get().view === 'universe' && !get().realm
     if (!here) {
       await clouds(true); this.cloak(true)
@@ -450,7 +461,7 @@ export class Director {
   /** The charge. It ends in white, and the match opens out of that. */
   private async charge() {
     const side = get().realm!
-    this.struck = 0
+    this.struck = 0; set({ soon: true })
     await this.show(clash, side === 'w' ? '#fff3dc' : '#0c0820', null)
     if (this.gone) return
     this.strike(BLOW); this.strike(TAKEN) // if it was skipped
@@ -479,7 +490,7 @@ export class Director {
     cancelAnimationFrame(this.frame); this.sizes.disconnect(); this.music.end()
     for (const s of this.built.values()) void s.then((x) => x.dispose(), () => {})
     this.universe?.stage.dispose()
-    release(new Set(), true)
+    release(new Set(), true); if (isSmall()) forgetSkies()
     this.theatre.dispose()
   }
 }

@@ -6,7 +6,7 @@ import type { Particles } from './particles'
 import { facing, live, squareToWorld } from './stage'
 import { AFRAID, cower, LAST, lastFight, lastStand, quietFear } from './drama'
 import { DREAD } from './dread'
-import { hushed, say } from '../words'
+import { hushed, say, speaks } from '../words'
 import { FALLS, gone, MOTES, TINT, type Beats, type Living } from './living'
 
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -343,7 +343,7 @@ export class Animator {
   }
 
   /** The view from before a king's face, a little to the side where fewer pieces stand in the way. */
-  private portrait(id: string, at: THREE.Vector3, home: number, threat: THREE.Vector3) {
+  portrait(id: string, at: THREE.Vector3, home: number, threat: THREE.Vector3) {
     const turn = home + THREE.MathUtils.clamp(Math.atan2(Math.sin(Math.atan2(threat.x - at.x, threat.z - at.z) - home), Math.cos(Math.atan2(threat.x - at.x, threat.z - at.z) - home)), -0.6, 0.6)
     const others = [...this.actors].flatMap(([k, a]) => (k !== id && a.object.visible ? [a.object.position.clone()] : []))
     return (live.film = { at: at.clone().setY(CLOSE), way: new THREE.Vector3(-Math.cos(turn), 0, Math.sin(turn)), others, from: live.clock + 0.35, until: live.clock + AFRAID + 1.1, reach: 0.44, front: true, blow: live.clock + DREAD.tremble + 0.6 })
@@ -356,7 +356,7 @@ export class Animator {
   }
 
   /** Whether whoever is taken comes alive to face it. */
-  private wakes(e: MoveEvent) { return !!e.captured && this.rides(e.id, e.type) && this.rides(e.captured, this.typeOf(e.captured)) }
+  wakes(e: MoveEvent) { return !!e.captured && this.rides(e.id, e.type) && this.rides(e.captured, this.typeOf(e.captured)) }
   private prey(id: string) { return this.body(id, this.typeOf(id), this.actors.get(id)!.color) }
 
   play(e: MoveEvent, dropped: boolean) {
@@ -458,7 +458,8 @@ export class Animator {
         this.fx.landing(to.x, to.z); this.fx.strike(to.x, to.z, MOTES[color]); power.bolt(to.x, to.z, tint); power.ring(to.x, to.z, 3, 1.2, tint); live.quake(to.x, to.z, 0.6, 1.6); live.hear('hoofland', to); live.hear('bolt', to, 0.55)
       }],
     ]
-    if (horse) cues.push([beats.go - 1.1, () => live.hear('neigh', from)], [beats.go - 0.45, () => live.hear('hooves', from)])
+    // A horse has no voice on the board, and in a fight even its hooves are silent: only its landing and the blow are heard.
+    if (horse && !e.captured) cues.push([beats.go - 0.45, () => live.hear('hooves', from)])
     if (e.type === 'b') cues.push([beats.go - 0.55, () => { power.seal(from.x, from.z, 0.95, 1.5, tint); live.hear('light', from, 0.45) }], [beats.land - 0.15, () => power.seal(to.x, to.z, 0.95, 1.8, tint)])
     this.tracks.push({
       ids: [e.id], living, foe, blow: foe && beats.hit, pace: quick, wait: 0, time: lead, length, cues: cues.sort((a, b) => a[0] - b[0]).map(([at, cue]) => [at / length, cue]),
@@ -487,18 +488,18 @@ export class Animator {
     }])
     // First each shows the power it has: the attacker, and then the one who answers.
     const stands = at.clone().addScaledVector(way, -0.95), shows = clashes.length ? clashes[0] - 1.05 : beats.go - 0.75
-    cues.push([shows, () => this.unleash(e.type, clashes.length ? stands : from, yaw, mine)], [shows + 0.55, () => { if (type === 'n') live.hear('neigh', at, 0.6); this.unleash(type, at, yaw + Math.PI, theirs) }])
+    cues.push([shows, () => this.unleash(e.type, clashes.length ? stands : from, yaw, mine)], [shows + 0.55, () => { this.unleash(type, at, yaw + Math.PI, theirs) }])
     // A swing begins a moment before it lands, in real seconds, and time slows down before the last one.
     const flies = (c: number) => Math.max(0, c - FLY * quick), lasts = (c: number) => real(c, hit, quick) - real(flies(c), hit, quick)
     for (const c of clashes) cues.push([flies(c), () => live.hear(SWING[e.type], mid, 1, lasts(c))])
     cues.push([flies(struck), () => { live.hear(SWING[e.type], mid, 1, lasts(struck)); if (clashes.length) live.hear('silence', null, 0.7, lasts(struck)) }])
     // Whoever is attacked wakes with a start.
-    cues.push([Math.min(0.5, struck / 2), () => live.hear(`wake-${type}`, at, 0.8)])
+    if (type !== 'n') cues.push([Math.min(0.5, struck / 2), () => live.hear(`wake-${type}`, at, 0.8)])
     // Both gather all they have, and the ground trembles between them.
     if (clashes.length) for (let t = clashes.at(-1)! + 0.3, n = 0; t < hit - 0.1; t += 0.15, n++) cues.push([t, () => { if (!n) { const lasts = real(hit, hit, quick) - real(t, hit, quick); fx.power.dome(mid, way, equal ? 1 : 0.7, lasts, mine, theirs, 0.9); fx.power.stream(stands.clone().setY(mid.y), mid, WIDE[e.type], lasts, mine); fx.power.stream(at.clone().setY(mid.y), mid, WIDE[type], lasts, theirs); live.hear('surge') } live.quake(mid.x, mid.z, equal ? 0.2 : 0.12, 1.5); if (n % 2) fx.clash(mid.x, mid.y, mid.z) }])
     // Who sees a horse coming raises a shield of its own light. It does not hold.
     else cues.push([beats.go - 0.35, () => fx.power.dome(at.clone().setY(0.7), way, 1.05, (hit - beats.go + 0.4) / quick, theirs, theirs, 0.8)])
-    cues.push([struck, () => { live.hear(`blow-${e.type}`, at); live.hear(`die-${type}`, at, 1, 0.12); fx.fell(at.x, at.z, way, colors); live.quake(at.x, at.z, 0.7, 1.8); fx.power.ring(at.x, at.z, 3.4, 1.3, mine); this.fells(e.type, at, yaw, mine) }])
+    cues.push([struck, () => { live.hear(`blow-${e.type}`, at); if (type !== 'n') live.hear(`die-${type}`, at, 1, 0.12); fx.fell(at.x, at.z, way, colors); live.quake(at.x, at.z, 0.7, 1.8); fx.power.ring(at.x, at.z, 3.4, 1.3, mine); this.fells(e.type, at, yaw, mine) }])
     // Their words fill the time in which they show their powers, and there is no time for an answer when a horse comes.
     const [strike, answer, fall] = this.exchange(e, [clashes.length ? shows - 0.35 : beats.go - 0.95, clashes.length ? shows + 0.6 : null, struck + 0.12])
     cues.push(strike, answer, fall, [over + 0.1, hushed])
@@ -506,14 +507,16 @@ export class Animator {
     return cues
   }
 
-  /** What the attacker and whoever is taken say, at three moments: a challenge, an answer if there is time for one, and a last word. */
+  /** What the attacker and whoever is taken say, at three moments: a challenge, an answer if there is time for one, and a last word. Most captures pass without any, and a horse never speaks. */
   private exchange(e: MoveEvent, [strike, answer, fall]: [number, number | null, number]): Track['cues'] {
     const id = e.captured!, a = this.actors.get(e.id)!.color, b = this.actors.get(id)!.color, type = this.typeOf(id), at = squareToWorld(e.capturedOn!), from = squareToWorld(e.from)
     let left: boolean | null = null
+    const words = (e.type !== 'n' || type !== 'n') && speaks()
     const speak = (who: 'strike' | 'answer' | 'fall') => {
       // The one who strikes stands left or right for the whole exchange, as it looked when the first word was said.
       left ??= at.clone().sub(from).dot(live.right) >= 0
       const own = who === 'strike', color = own ? a : b, kind = own ? e.type : type
+      if (!words || kind === 'n') return
       say({ color, type: kind, part: who, left: own ? left : !left }, own ? type : e.type)
       live.hear(`say-${color}`, at, PITCH[kind])
     }

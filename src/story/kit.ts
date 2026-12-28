@@ -73,6 +73,23 @@ function leaves() {
   return [green, dim] as const
 }
 
+const crowns = new WeakMap<THREE.Material, THREE.MeshLambertMaterial>()
+/** The leaves of a tree from a file (scripts/leaves.mjs): the same painted sprigs, in the tree's own colours. Leaves do not shine, so the simplest light does, and that pays for the leaves behind leaves. */
+export function crown(of: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  const was = crowns.get(of)
+  if (was) return was
+  const m = new THREE.MeshLambertMaterial({ name: of.name, color: of.color, vertexColors: of.vertexColors, map: leaves()[0].map, alphaTest: 0.42, side: THREE.DoubleSide })
+  m.customProgramCacheKey = () => 'story-crown'
+  m.onBeforeCompile = (p) => {
+    // The painting is a little darker than white, and from both sides a leaf is lit as the crown is.
+    p.fragmentShader = p.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1.55;').replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+  }
+  // A scene that changes the colour of its trees does so on a copy, which has to be painted as well.
+  m.clone = () => crown(new THREE.MeshLambertMaterial({ name: m.name, color: m.color, vertexColors: m.vertexColors })) as ReturnType<typeof m.clone>
+  crowns.set(of, m)
+  return m
+}
+
 // ---------------------------------------------------------------- the kit
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), A = new THREE.Color(), B = new THREE.Color()

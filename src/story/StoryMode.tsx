@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useSettings } from '../settings'
+import { SoundMix, Switch } from '../ui/SoundMix'
 import { useStore } from '../store'
 import { Director } from './director'
 import { bit, useStory } from './progress'
@@ -32,9 +33,16 @@ function Medal({ of, name, word, onClick, pressed, className = '', children }: {
 let walked = false // the hint about walking is given until it has been followed once
 
 /** Everything the player sees and presses while the story is told. Loaded only when it is opened. */
-export default function StoryMode({ onWake, onSide, onClose }: { /** The last blow has fallen: the match is set up behind it. */ onWake?: (side: Color) => void; /** The player chose a side and the match begins. */ onSide: (side: Color) => void; onClose: () => void }) {
+export default function StoryMode({ onWake, onSide, onClose, onLost }: { /** The device has taken the graphics card away: everything has to be built anew. */ onLost?: () => void; /** The last blow has fallen: the match is set up behind it. */ onWake?: (side: Color) => void; /** The player chose a side and the match begins. */ onSide: (side: Color) => void; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), veil = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null), line = useRef<HTMLDivElement>(null), labels = useRef<HTMLDivElement>(null), ring = useRef<SVGCircleElement>(null), director = useRef<Director>(null)
   const s = useStory(), sound = useSettings((x) => x.sound), [side, setSide] = useState<Color | null>(null)
+  const [mixing, setMixing] = useState(false), mixer = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!mixing) return
+    const outside = (e: Event) => { if (e.target instanceof Node && !mixer.current?.contains(e.target)) setMixing(false) }
+    addEventListener('pointerdown', outside, true)
+    return () => removeEventListener('pointerdown', outside, true)
+  }, [mixing])
   const calls = useRef({ onWake, onSide, onClose }); calls.current = { onWake, onSide, onClose }
   if (s.free) walked = true
 
@@ -45,7 +53,10 @@ export default function StoryMode({ onWake, onSide, onClose }: { /** The last bl
     if (open === 'ending') void d.finish(useStore.getState().result?.winner ?? null)
     else void document.fonts.load("400 62px 'Mochiy Pop One'").finally(() => d.story())
     box.current!.focus({ preventScroll: true })
-    return () => { d.dispose(); director.current = null }
+    let here = true
+    const seen = () => { if (here && !document.hidden) { here = false; document.removeEventListener('visibilitychange', seen); onLost?.() } }
+    canvas.current!.addEventListener('webglcontextlost', () => { if (!here) return; if (document.hidden) document.addEventListener('visibilitychange', seen); else seen() })
+    return () => { here = false; document.removeEventListener('visibilitychange', seen); d.dispose(); director.current = null }
   }, [])
   useEffect(() => {
     const held = new Set<string>(), /* right, up, ahead */ WAYS: Record<string, [number, number, number]> = { KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0], KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] }
@@ -158,7 +169,10 @@ export default function StoryMode({ onWake, onSide, onClose }: { /** The last bl
         <div className="story-tools">
           {inside && !s.ended && <Medal of="hourglass" className={`sand${s.paused ? ' lying' : ''}`} name={s.paused ? 'Let the story go on' : 'Hold the story still'} pressed={s.paused} onClick={() => d()?.pause(!s.paused)}><circle ref={ring} className="medal-told" cx="30" cy="30" r="27" pathLength="1" strokeDasharray="1" strokeDashoffset="1" /></Medal>}
           {inside && !s.ended && <Medal of="onward" name={planet ? 'Skip to the end of this story' : 'Skip this scene'} onClick={() => d()?.skip()} />}
-          <Medal of={sound ? 'sound' : 'quiet'} name={sound ? 'Sound is on' : 'Sound is off'} pressed={sound} onClick={() => { useSettings.setState({ sound: !sound }); if (!sound) dispatchEvent(new Event('pointerdown')) /* the game's sounds begin with a press while sound is on */ }} />
+          <div className="story-sound" ref={mixer}>
+            <Medal of={sound ? 'sound' : 'quiet'} name={sound ? 'Sound is on' : 'Sound is off'} pressed={mixing} onClick={() => setMixing(!mixing)} />
+            {mixing && <div className="story-mix" role="group" aria-label="Sound"><Switch label="Sound" on={sound} change={(on) => { useSettings.setState({ sound: on }); if (on) dispatchEvent(new Event('pointerdown')) /* the game's sounds begin with a press while sound is on */ }} /><SoundMix /></div>}
+          </div>
         </div>
       </>}
     </div>

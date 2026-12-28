@@ -3,10 +3,12 @@ import { breathe, frame, share } from '../pace'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { beyond } from './beyond'
 import { Actor, type Point, type Step } from './actor'
-import { load } from './assets'
+import { isLent, load } from './assets'
 import { Explorer, type Roam } from './explore'
-import { weatherAll } from './ground'
+import { warmGround, weatherAll } from './ground'
+import { crown } from './kit'
 import { gaze, unarmed } from './hands'
+import { texturesOf } from '../scene/bitmaps'
 import { isSmall } from '../scene/stage'
 
 /** One camera shot, from `t` until the next. It drifts from `pos` to `pos2` while it lasts. */
@@ -99,6 +101,7 @@ export class Stage {
     o.position.set(...at)
     o.traverse((m) => {
       if (!(m instanceof THREE.Mesh)) return
+      if ((m.material as THREE.Material).name === 'leaf' && m.geometry.attributes.uv) m.material = crown(m.material as THREE.MeshStandardMaterial)
       const a = m.material as THREE.Material, plain = a instanceof THREE.MeshBasicMaterial
       m.castShadow = shadows && !a.transparent && !plain; m.receiveShadow = !plain
     })
@@ -343,6 +346,17 @@ export class Stage {
     this.gone = true
     this.sun.shadow.map?.dispose()
     this.scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose() })
+    // A phone gets back at once what was made for this scene alone. What several scenes use is given to the graphics card again when it is needed.
+    if (!isSmall()) return
+    const own = new Set<{ dispose(): void }>()
+    this.scene.traverse((o) => {
+      const { geometry, material } = o as THREE.Mesh
+      if (geometry && !isLent(geometry)) own.add(geometry)
+      for (const m of [material ?? []].flat()) if (!isLent(m)) own.add(m)
+      if (o instanceof THREE.InstancedMesh) own.add(o)
+    })
+    for (const t of texturesOf(this.scene)) if (!isLent(t) && !(typeof ImageBitmap === 'function' && t.image instanceof ImageBitmap)) own.add(t)
+    for (const x of own) x.dispose()
   }
 }
 
@@ -396,6 +410,7 @@ export class Theatre {
   async ready(stage: Stage) {
     this.making++
     try {
+      await warmGround()
       const { renderer } = this, { scene, camera, sun } = stage
       scene.environment = this.room; weatherAll(scene)
       sun.shadow.mapSize.setScalar(64) // for now: `show` gives it its real size

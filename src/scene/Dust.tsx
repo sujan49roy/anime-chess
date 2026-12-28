@@ -89,6 +89,8 @@ function belt() {
     o.position.set(Math.sin(a) * d, 58 + Math.sin(a * 1.3 + 0.6) * 46 + (rnd(i, 4) - 0.5) * 17, Math.cos(a) * d)
     // It arches over the two titans, so nothing drifts across their faces or blades.
     o.position.y += 66 * THREE.MathUtils.smoothstep(0.98 - Math.abs(a - 4.71), 0, 0.24)
+    // And over the lord of the moon behind Black, whom White looks in the face.
+    o.position.y += 86 * THREE.MathUtils.smoothstep(0.5 - Math.abs(a - 3.42), 0, 0.2)
     o.rotation.set(i, i * 2.1, i * 0.7)
     o.scale.setScalar(0.35 + rnd(i, 5) ** 6 * 6.5)
     o.updateMatrix(); m.setMatrixAt(i, o.matrix)

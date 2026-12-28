@@ -19,7 +19,7 @@ export interface MoveEvent {
 
 export type Ending =
   | 'checkmate' | 'stalemate' | 'dead position' | 'fivefold repetition' | '75-move rule'
-  | 'repetition' | '50-move rule' | 'resignation' | 'agreement'
+  | 'repetition' | '50-move rule' | 'resignation' | 'agreement' | 'timeout'
 export interface Result { winner: Color | null; by: Ending }
 
 export const POINTS: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
@@ -55,6 +55,10 @@ export class Game {
   /** The pieces that attack the king of the side to move. */
   get checkers(): Square[] { return this.inCheck ? this.chess.attackers(this.king(this.turn).square!, other(this.turn)) : [] }
   get repetitions() { return this.seen.get(this.key()) ?? 1 }
+  /** The moves as players write them down, such as Nf3 or O-O. */
+  get written() { return this.chess.history() }
+  /** Where every piece stood after so many moves. */
+  piecesAfter(moves: number) { return this.past[moves] ?? this.pieces }
   at(square: Square) { return this.pieces.find((p) => p.square === square) }
   king(color: Color) { return this.pieces.find((p) => p.type === 'k' && p.color === color)! }
 
@@ -126,11 +130,15 @@ export class Game {
   }
   claimDraw() { const by = this.claim; if (by) this.declared = { winner: null, by } }
   agreeDraw() { if (!this.result) this.declared = { winner: null, by: 'agreement' } }
-  resign(color: Color) {
+  resign(color: Color) { this.lose(color, 'resignation') }
+  /** The clock of this side has run out. */
+  timeOut(color: Color) { this.lose(color, 'timeout') }
+  /** Nobody wins with a bare king. */
+  private lose(color: Color, by: Ending) {
     if (this.result) return
     const rival = other(color)
     const canMate = this.pieces.some((p) => p.color === rival && p.square && p.type !== 'k')
-    this.declared = { winner: canMate ? rival : null, by: 'resignation' }
+    this.declared = { winner: canMate ? rival : null, by }
   }
 
   /** Points captured by each side. */

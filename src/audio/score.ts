@@ -1,4 +1,5 @@
 import made from './music.json'
+import { useSettings } from '../settings'
 import { context, flowing, softened, whenHeard } from './engine'
 
 /**
@@ -17,6 +18,13 @@ const ONCE = new Set<Piece>(['win', 'lose', 'draw', 'begin', 'hum'])
 /** A breath between the end of a piece and its beginning. */
 const BREATH = 500
 
+/** How much of the music the player wants to hear. */
+const share = () => useSettings.getState().music
+/** Whether music can be heard now. Where it is turned all the way down it stands still, which also works on a phone that lets no page set a loudness. */
+const sounds = () => flowing() && share() > 0
+/** Whether this device lets a page say how loud its music is. An iPhone does not. */
+export const canTurnDown = () => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5 }
+
 /** One piece that is heard, or fades away. */
 class Track {
   level = 0
@@ -27,7 +35,7 @@ class Track {
     this.piece = piece; this.goal = goal; this.slow = slow
     this.el.preload = 'auto'; this.el.src = `${import.meta.env.BASE_URL}sounds/music/${piece}.mp3?v=${book[piece].mark}`
     this.el.volume = 0
-    this.step(0, flowing())
+    this.step(0, sounds())
   }
   fade(to: number, slow: number) { this.goal = to; this.slow = slow }
   /** Comes nearer to the loudness it should have. False once it is over. */
@@ -36,7 +44,7 @@ class Track {
     if (!on) { if (!el.paused) el.pause(); this.moved = t; return true }
     this.level += Math.max(-way, Math.min(way, this.goal - this.level))
     if (this.goal === 0 && this.level < 0.001) { this.stop(); return false }
-    el.volume = Math.min(1, this.level * softened())
+    el.volume = Math.min(1, this.level * softened() * share())
     if (el.ended) {
       if (ONCE.has(this.piece)) return false
       this.due ||= t + BREATH
@@ -58,7 +66,7 @@ const tracks = new Set<Track>()
 function run() {
   last = performance.now()
   timer ??= setInterval(() => {
-    const t = performance.now(), dt = Math.min(0.5, (t - last) / 1000), on = flowing(); last = t
+    const t = performance.now(), dt = Math.min(0.5, (t - last) / 1000), on = sounds(); last = t
     for (const x of tracks) if (!x.step(dt, on)) { tracks.delete(x); if (current === x) current = null }
   }, 60)
 }
@@ -81,7 +89,7 @@ export function stopMusic(fade = 1.6) { wanted = null; current?.fade(0, fade); c
 /** Something short that is played once. Then the music is free again. */
 export const stinging = () => performance.now() < ends
 export function sting(mood: 'win' | 'lose' | 'draw' | 'begin') {
-  if (!flowing()) return
+  if (!sounds()) return
   wanted = mood; ends = performance.now() + (book[mood].long - 5) * 1000
   begin(mood, 0.5)
 }
@@ -92,4 +100,4 @@ export function tension(to: number) { heat = to }
 let humming: Track | null = null
 export function hum(gain = 1) { humming?.fade(0, 0.5); humming = new Track('hum', LOUD.hum! * gain, 0.3); tracks.add(humming); run() }
 export function hushHum(fade = 1) { humming?.fade(0, fade); humming = null }
-if (import.meta.env.DEV) Object.assign(window, { __music: () => [...tracks].map((t) => ({ piece: t.piece, level: t.level * softened(), playing: t.playing, time: t.time })) })
+if (import.meta.env.DEV) Object.assign(window, { __music: () => [...tracks].map((t) => ({ piece: t.piece, level: t.level * softened() * share(), playing: t.playing, time: t.time })) })

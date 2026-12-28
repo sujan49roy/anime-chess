@@ -59,12 +59,18 @@ button.plain:hover:not(:disabled) { background: #f3b73c33; }
 .settings { position: absolute; z-index: 2; right: max(12px, env(safe-area-inset-right)); top: max(12px, env(safe-area-inset-top)); display: grid; justify-items: end; gap: 8px; }
 .gear { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; }
 .gear svg { width: 26px; fill: currentColor; transition: rotate .35s; } .gear[aria-expanded=true] svg { rotate: 60deg; }
-.menu { width: 236px; padding: 14px; display: grid; gap: 9px; pointer-events: auto; background: var(--porcelain); border-radius: 14px; box-shadow: 0 0 0 2px var(--gold), 0 22px 50px #2a102040; }
+.menu { width: 268px; padding: 14px; display: grid; gap: 9px; pointer-events: auto; background: var(--porcelain); border-radius: 14px; box-shadow: 0 0 0 2px var(--gold), 0 22px 50px #2a102040; }
 .menu p { font-weight: 700; } .menu small { color: var(--soft); font-size: 13.5px; }
 .switch { display: flex; align-items: center; justify-content: space-between; }
 .switch i { position: relative; width: 44px; height: 25px; border-radius: 13px; background: #cbbdd6; transition: background-color .15s; }
 .switch i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: translate .15s; }
 .switch[aria-checked=true] i { background: #2f8f6b; } .switch[aria-checked=true] i::after { translate: 19px 0; }
+.loudness { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 6px 0 20px; font-weight: 700; white-space: nowrap; }
+.loudness input { flex: none; width: 94px; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.loudness input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #2f8f6b var(--full), #cbbdd6 var(--full)); }
+.loudness input::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #2f8f6b var(--full), #cbbdd6 var(--full)); }
+.loudness input::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -8px; border: 2px solid var(--ink); border-radius: 50%; background: #fff; }
+.loudness input::-moz-range-thumb { width: 20px; height: 20px; border: 2px solid var(--ink); border-radius: 50%; background: #fff; }
 
 .paused { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 22px; pointer-events: auto; touch-action: none; background: #1d1022a6; animation: rise .2s ease-out; }
 .paused h2 { margin: 0; font: 400 clamp(40px, 9vw, 72px)/1 var(--display); color: var(--porcelain); }
@@ -87,6 +93,15 @@ fieldset input { position: absolute; opacity: 0; } fieldset input:checked + span
 .link { display: grid; gap: 8px; } .link input { min-height: 44px; padding: 8px 12px; border: 2px solid #cbbdd6; border-radius: 6px; background: #fff; color: var(--ink); font: 500 16px var(--body); }
 .promote { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .promote button { display: grid; justify-items: center; gap: 2px; padding: 10px; }
 .promote i { font-size: 40px; line-height: 1; } .promote.w i { color: #fff; -webkit-text-stroke: 1.5px var(--ink); } 
+
+.left { display: grid; gap: 3px; } .left small { font-size: 14px; font-weight: 500; }
+
+/* The end of a match shown again, as in a cinema */
+.reel::before, .reel::after { content: ''; position: absolute; left: 0; right: 0; height: 10vh; background: #0c0713; animation: reel .7s ease-out; }
+.reel::before { top: 0; } .reel::after { bottom: 0; }
+@keyframes reel { from { height: 0; } }
+.reel > button { position: absolute; z-index: 1; right: max(16px, env(safe-area-inset-right)); top: max(calc(5vh - 22px), 8px, env(safe-area-inset-top)); }
+body:has(.reel) .sound-button { visibility: hidden; }
 
 /* What has just happened to a king */
 .herald { position: absolute; left: 50%; top: max(70px, 12vh); translate: -50% 0; display: grid; justify-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); padding: 12px 44px 14px; text-align: center; color: #fff; background: linear-gradient(90deg, transparent, var(--band) 18%, var(--band) 82%, transparent); animation: herald .55s cubic-bezier(.2, 1.3, .4, 1); }
@@ -137,8 +152,10 @@ fieldset input { position: absolute; opacity: 0; } fieldset input:checked + span
   .hud:has(.panel) .settings { right: auto; left: max(12px, env(safe-area-inset-left)); justify-items: start; } .hud:has(.panel) .seat { display: none; }
   .menu { width: min(420px, calc(100vw - 90px)); grid-template-columns: 1fr 1fr; padding: 12px; } .menu > p, .menu > small { grid-column: 1 / -1; }
   .settings:has(.menu) { grid-template-columns: auto auto; } .menu { order: -1; max-height: calc(100dvh - 24px); } .hud:has(.panel) .menu { order: 1; }
-  .switch { padding: 8px 12px; }
-  .herald { top: 10px; padding: 8px 40px 10px; } .herald b { font-size: clamp(28px, 9vh, 44px); }
+  .switch { padding: 8px 12px; } .loudness { padding: 0 4px 0 12px; } .loudness input { width: 68px; }
+  .herald { top: 10px; width: max-content; padding: 8px 40px 10px; }
+  /* Beside an open panel it stands over the board, below the two buttons. */
+  .hud:has(.panel) .herald { left: calc((100% - min(300px, 44vw)) / 2); top: 70px; } .herald b { font-size: clamp(28px, 9vh, 44px); }
   .messages { padding: 8px 130px 0; }
 }
 /* Reduced effects, chosen here or on the device */

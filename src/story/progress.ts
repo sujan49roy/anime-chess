@@ -13,6 +13,7 @@ export interface Story {
   /** The player moves the camera on a planet. */ free: boolean
   /** The planet's story is over, and life on it goes on. */ ended: boolean
   failed: boolean
+  /** The charge has begun: the match comes right after it. */ soon: boolean
   /** The side that waits to be confirmed. */ weighed: Color | null
   /** Whose side of the story the match is being played on. */ side: Color | null
   /** Who has just won: the opening screen still feels it. */ after: Color | null
@@ -32,7 +33,7 @@ const saved = (): Partial<Story> => {
 }
 
 export const useStory = create<Story>()(() => ({
-  open: null, view: 'loading', realm: null, stop: 0, title: '', line: null, card: false, paused: false, free: false, ended: false, failed: false, weighed: null, side: null, after: null,
+  open: null, view: 'loading', realm: null, stop: 0, title: '', line: null, card: false, paused: false, free: false, ended: false, failed: false, soon: false, weighed: null, side: null, after: null,
   told: 0, ...saved(),
 }))
 useStory.subscribe((s, was) => { if (s.told !== was.told) try { localStorage.setItem(KEY, JSON.stringify({ told: s.told })) } catch { /* private mode */ } })

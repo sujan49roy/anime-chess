@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Color } from '../game/rules'
+import { file } from '../files'
 import { texture } from '../scene/bitmaps'
 
 /**
@@ -14,11 +15,13 @@ const kept = new Map<string, Promise<THREE.Texture>>()
 export function picture(name: string) {
   let t = kept.get(name)
   if (!t) {
-    t = texture(`${import.meta.env.BASE_URL}story/sky/${name}.webp`)
+    t = texture(file(`story/sky/${name}.webp`))
     t.catch(() => kept.delete(name)); kept.set(name, t)
   }
   return t
 }
+/** Lets go of the pictures of the skies that are not `kept`. A phone has no room for all of them. */
+export function forgetSkies(keep: string[] = []) { for (const [name, t] of kept) if (!keep.includes(name)) { kept.delete(name); void t.then((x) => x.dispose(), () => {}) } }
 const color = (t: THREE.Texture) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
 
 /** Where the light comes from: low on the left, behind the white planet. */

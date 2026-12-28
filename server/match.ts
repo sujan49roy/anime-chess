@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { Game, type Color, type Promotion, type Square } from '../src/game/rules.ts'
-import type { ClientMessage, MatchState, ServerMessage } from '../src/game/protocol.ts'
+import type { ClientMessage, Clock, MatchState, ServerMessage, TimeControl } from '../src/game/protocol.ts'
 import { Bucket, Buckets, type Tickets } from './limits.ts'
 import type { MatchEvent, MatchRecord, Seat, Store } from './store.ts'
 
@@ -16,6 +16,18 @@ const seat = (conn: string): Seat => ({ wins: 0, conn, seen: Date.now(), rtt: nu
 const here = (s?: Seat) => !!s?.conn && Date.now() - s.seen < STALE
 const colorOf = (m: MatchRecord, i: number): Color => (m.white === i ? 'w' : 'b')
 
+/** A time control that makes sense, or none. */
+function timeOf(t: unknown): TimeControl | undefined {
+  const { base, add } = (t ?? {}) as TimeControl
+  return Number.isInteger(base) && Number.isInteger(add) && base >= 30 && base <= 10_800 && add >= 0 && add <= 180 ? { base, add } : undefined
+}
+/** What is left right now. The first move of each side is free, so both have time to arrive. */
+function clockNow(m: MatchRecord): Clock | undefined {
+  if (!m.clock) return undefined
+  const turn: Color = m.moves.length % 2 ? 'b' : 'w'
+  return m.since && !m.result ? { ...m.clock, [turn]: Math.max(0, m.clock[turn] - (Date.now() - m.since)) } : m.clock
+}
+
 export function stateFor(m: MatchRecord, i: number): MatchState {
   const friend = m.seats[1 - i]
   return {
@@ -23,6 +35,7 @@ export function stateFor(m: MatchRecord, i: number): MatchState {
     status: !friend ? 'waiting' : m.result ? 'finished' : here(friend) && here(m.seats[i]) ? 'playing' : 'paused',
     asked: m.asked === null ? null : colorOf(m, m.asked),
     wins: { you: m.seats[i].wins, friend: friend?.wins ?? 0 }, friendStays: !friend?.left,
+    offer: m.offer == null ? null : colorOf(m, m.offer), draws: m.draws ?? 0, time: m.time ?? null, clock: clockNow(m) ?? null,
   }
 }
 
@@ -55,7 +68,8 @@ export class Lobby {
   }
   private finish(m: MatchRecord) {
     if (!m.result) return
-    m.asked = null
+    m.asked = m.offer = null
+    if (!m.result.winner) m.draws = (m.draws ?? 0) + 1
     for (const [i, s] of m.seats.entries()) if (colorOf(m, i) === m.result.winner) s.wins++
   }
   private record(m: MatchRecord) {
@@ -65,7 +79,8 @@ export class Lobby {
     if (m.result) m.white = (1 - m.white) as 0 | 1
     m.round++
     m.moves = []
-    m.result = m.asked = null
+    m.result = m.asked = m.offer = null
+    if (m.time) { m.clock = { w: m.time.base * 1000, b: m.time.base * 1000 }; m.since = null }
   }
 
   /** Vouches for every connected player, and tidies up. Call it every 20 seconds. */
@@ -90,7 +105,7 @@ export class Lobby {
     }
     const hear = (e: MatchEvent) => {
       if (gone) return
-      if (e.k === 'move') client.send({ t: 'moved', u: e.u, n: e.n })
+      if (e.k === 'move') client.send({ t: 'moved', u: e.u, n: e.n, clock: e.clock })
       else if (e.k === 'sync') void sync().catch(() => {})
       else if (e.seat === me && e.conn !== conn) { gone = true; client.close('elsewhere') }
     }
@@ -129,9 +144,10 @@ export class Lobby {
       if (!code) {
         if (m.t === 'create') {
           if (!this.creates.take(ip)) return fail('slow-down', 'You have started many matches. Wait a minute and try again.')
+          const time = timeOf(m.time), clock = time && { w: time.base * 1000, b: time.base * 1000 }, white = m.side === 'b' ? 1 : 0
           for (let tries = 0; tries < 5; tries++) {
             const c = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
-            if (await store.create({ code: c, version: 0, round: 1, white: 0, moves: [], result: null, asked: null, seats: [seat(conn)], touched: Date.now() })) return sit(c, 0)
+            if (await store.create({ code: c, version: 0, round: 1, white, moves: [], result: null, asked: null, seats: [seat(conn)], touched: Date.now(), ...(time ? { time, clock, since: null } : {}) })) return sit(c, 0)
           }
           return fail('busy', 'The server is full. Try again in a few minutes.')
         }
@@ -158,11 +174,16 @@ export class Lobby {
 
       if (m.t === 'move') {
         // Duplicates and late arrivals carry an old move number and are answered with the true state.
-        let ended = false
+        let ended = false, late = false
         const saved = typeof m.u === 'string' && (await store.update(code, (r) => {
           if (r.seats.length < 2 || r.result || m.n !== r.moves.length) return false
           const g = this.game(r)
-          if (g.turn !== colorOf(r, me) || !play(g, m.u)) return false
+          const mover = colorOf(r, me), left = clockNow(r)
+          if (g.turn !== mover) return false
+          if (left && left[mover] <= 0) { g.timeOut(mover); r.clock = left; r.since = null; r.result = g.result; this.finish(r); late = true; return true }
+          if (!play(g, m.u)) return false
+          if (left) { r.clock = r.since ? { ...left, [mover]: left[mover] + r.time!.add * 1000 } : left; r.since = r.moves.length ? Date.now() : null }
+          if (r.offer === 1 - me) r.offer = null // moving on turns the offer down
           r.moves.push(m.u)
           r.asked = null
           r.result = g.result
@@ -171,7 +192,8 @@ export class Lobby {
           return true
         }))
         if (!saved) return sync()
-        store.publish(code, { k: 'move', u: m.u, n: m.n })
+        if (late) { this.games.delete(code); this.record(saved); return store.publish(code, { k: 'sync' }) }
+        store.publish(code, { k: 'move', u: m.u, n: m.n, clock: clockNow(saved) })
         if (ended) { this.record(saved); store.publish(code, { k: 'sync' }) }
       } else if (m.t === 'claim') {
         const done = await change((r) => {
@@ -182,6 +204,36 @@ export class Lobby {
           return true
         })
         if (done) this.record(done)
+      } else if (m.t === 'resign' || m.t === 'flag') {
+        let refused = false
+        const done = await change((r) => {
+          if (r.result || r.seats.length < 2) return false
+          const g = this.game(r), left = clockNow(r)
+          if (m.t === 'resign') g.resign(colorOf(r, me))
+          else if (left && left[g.turn] <= 0) g.timeOut(g.turn)
+          else { refused = true; return false }
+          if (left) { r.clock = left; r.since = null }
+          r.result = g.result
+          this.games.delete(r.code)
+          this.finish(r)
+          return true
+        })
+        if (done) this.record(done)
+        else if (refused) await sync()
+      } else if (m.t === 'draw') {
+        let agreed = false
+        const done = await change((r) => {
+          if (r.result || r.seats.length < 2 || !r.moves.length || r.offer === me) return false
+          if (r.offer == null) { r.offer = me as 0 | 1; return true }
+          const left = clockNow(r)
+          if (left) { r.clock = left; r.since = null }
+          r.result = { winner: null, by: 'agreement' }
+          this.finish(r)
+          return agreed = true
+        })
+        if (done && agreed) this.record(done)
+      } else if (m.t === 'no-draw') {
+        await change((r) => { if (r.offer !== 1 - me) return false; r.offer = null; return true })
       } else if (m.t === 'restart') {
         await change((r) => {
           if (r.seats.length < 2 || r.asked === me) return false

@@ -1,6 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { breathe, frame } from '../pace'
 import { useStory } from '../story/progress'
 import { useStore } from '../store'
 import { Arena, SUNLIGHT } from './Arena'
@@ -14,12 +16,17 @@ import { loadBoard, loadModels, type Models } from './models'
 import { Pieces } from './Pieces'
 import { Realms } from './Realms'
 import { Fallen } from './Fallen'
+import { forgetCharacters } from './court'
 import { heavens, Sky } from './Sky'
 import { carved, dusk } from './materials'
 import { loadForms, type Forms } from './living'
 import { Pace } from './quality'
 import { isSmall, live } from './stage'
 import { Veil } from './Veil'
+
+// Keep flights on the clock when a frame is late, instead of stretching them.
+gsap.ticker.lagSmoothing(0)
+if (import.meta.env.DEV) Object.assign((window as { chess?: object }).chess ?? {}, { heavens })
 
 const ABOVE = { light: new THREE.Color('#ffe9d8'), dark: new THREE.Color('#c9b4f2') }, BELOW = { light: new THREE.Color('#8f6fa4'), dark: new THREE.Color('#4b2f7c') }
 /**
@@ -85,13 +92,26 @@ function Warm({ onReady }: { onReady: () => void }) {
       const all = (o as THREE.Mesh).material
       for (const m of Array.isArray(all) ? all : all ? [all] : []) { const { map } = m as THREE.MeshBasicMaterial; if (map) pictures.push(map) }
     })
-    Promise.all([settle(gl, pictures).then(() => gl.compileAsync(scene, camera)), carved()]).catch(() => {}).then(() => { if (alive) { invalidate(); onReady(); if (import.meta.env.DEV) { const real = gl.render; Object.assign(window, { __world: { gl, scene, camera, live, store: useStore, ready: true, draw: (on: boolean) => { gl.render = on ? real : () => {} } } }) } } })
+    Promise.all([settle(gl, pictures).then(() => gl.compileAsync(scene, camera)), carved()]).then(() => (alive ? hand() : undefined)).catch(() => {}).then(() => { if (alive) { invalidate(); onReady(); if (import.meta.env.DEV) { const real = gl.render; Object.assign(window, { __world: { gl, scene, camera, live, store: useStore, ready: true, draw: (on: boolean) => { gl.render = on ? real : () => {} } } }) } } })
+    /** Gives the shapes to the graphics card a few at a time, by drawing only those, so that the first whole picture is not one long stop. */
+    async function hand() {
+      const all: [THREE.Object3D, number][] = []
+      scene.traverse((o) => { if ((o as THREE.Mesh).geometry) all.push([o, o.layers.mask]) })
+      try {
+        for (const [o] of all) o.layers.mask = 0
+        for (let i = 0; i < all.length && alive; i += 12) { for (const [o, mask] of all.slice(i, i + 12)) o.layers.mask = mask; await breathe(); gl.render(scene, camera); for (const [o] of all.slice(i, i + 12)) o.layers.mask = 0 }
+      } finally { for (const [o, mask] of all) o.layers.mask = mask; live.shadowsDirty = true }
+    }
     return () => { alive = false }
   }, [gl, scene, camera, invalidate, onReady])
   return null
 }
 
-export function World({ onReady }: { onReady: () => void }) {
+/** Nothing is drawn while the world is being made behind something else: a picture would make the page wait for every shader that is not ready. */
+function Hold() { useFrame(() => {}, 1); return null }
+
+/** The chess universe. `onLost` is told when the device has taken its graphics card away, as phones do with pages in the background: a new one has to be built then. */
+export default function World({ onReady, onLost }: { onReady: () => void; onLost: () => void }) {
   const landing = useStore((s) => s.phase === 'landing'), paused = useStore((s) => s.paused), story = useStory((s) => !!s.open)
   // Nothing is drawn here while the opening or the story covers it.
   const asleep = landing || story
@@ -101,20 +121,26 @@ export function World({ onReady }: { onReady: () => void }) {
   useEffect(() => {
     const bodies = loadForms((type, form) => setForms((f) => ({ ...f, [type]: form })))
     loadBoard().then((b) => { setBoard(b); return Promise.all([loadModels(), bodies]) }).then(([m]) => setModels(m)).finally(boardHere)
+    // On a phone the characters give their pictures away, so another world has to read them anew.
+    return () => { here.current = false; if (isSmall()) forgetCharacters() }
   }, [])
+  const here = useRef(true), [warm, setWarm] = useState(false), made = useCallback(() => { setWarm(true); onReady() }, [onReady])
+  // One part after another, each in a frame of its own: all of them at once would stop the opening for most of a second.
+  const [parts, setParts] = useState(0)
+  useEffect(() => { let on = true; if (parts < 4) void frame().then(() => { if (on) setParts(parts + 1) }); return () => { on = false } }, [parts])
   return (
     <Canvas className="world" frameloop={asleep || paused ? 'demand' : 'always'} dpr={Math.min(devicePixelRatio, isSmall() ? 1.75 : 2)} shadows="percentage"
       camera={{ fov: 46, near: 0.5, far: 12000 }} gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 0.92 }}
-      onCreated={({ gl }) => { gl.debug.checkShaderErrors = import.meta.env.DEV /* asking for them makes the page wait for the graphics card */ }}>
-      {!asleep && <Quality />}
+      onCreated={({ gl }) => { gl.domElement.addEventListener('webglcontextlost', () => { if (here.current) onLost() }); gl.debug.checkShaderErrors = import.meta.env.DEV /* asking for them makes the page wait for the graphics card */ }}>
+      {!asleep ? <Quality /> : !warm && <Hold />}
       <Sky />
       <Sun />
       <CameraRig />
       <Suspense fallback={null}>
-        <Realms />
-        <Veil />
-        <Arena />
-        {models && <><Board model={board} /><Contact /><Pieces models={models} forms={forms} /><Fallen models={models} /><BoardInput models={models} /><Warm onReady={onReady} /></>}
+        {parts > 0 && <Realms />}
+        {parts > 1 && <Veil />}
+        {parts > 2 && <Arena />}
+        {models && parts > 3 && <><Board model={board} /><Contact /><Pieces models={models} forms={forms} /><Fallen models={models} /><BoardInput models={models} /><Warm onReady={made} /></>}
       </Suspense>
     </Canvas>
   )

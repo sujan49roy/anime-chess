@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { Redis } from 'ioredis'
+import type { Clock, TimeControl } from '../src/game/protocol.ts'
 import type { Result } from '../src/game/rules.ts'
 
 export interface Seat {
@@ -22,8 +23,14 @@ export interface MatchRecord {
   asked: 0 | 1 | null
   seats: Seat[]
   touched: number
+  /** Only matches of the 2D board have these. `since` is when the clock of the side to move started. */
+  offer?: 0 | 1 | null
+  draws?: number
+  time?: TimeControl
+  clock?: Clock
+  since?: number | null
 }
-export type MatchEvent = { k: 'move'; u: string; n: number } | { k: 'sync' } | { k: 'took'; seat: number; conn: string }
+export type MatchEvent = { k: 'move'; u: string; n: number; clock?: Clock } | { k: 'sync' } | { k: 'took'; seat: number; conn: string }
 
 /** Where live matches are kept. Each match is its own record and its own channel. */
 export interface Store {
